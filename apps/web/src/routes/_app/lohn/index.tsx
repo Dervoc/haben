@@ -10,6 +10,7 @@ import { useAction } from "../../../lib/use-action.ts";
 import { abrechnenFn, getLohn } from "../../../server/functions/lohn.ts";
 import styles from "../../../styles/auswertungen.css?url";
 import { Field } from "../../../components/Field.tsx";
+import { menueGruppe } from "../../../lib/menue-gruppe.ts";
 
 /*
  * Personal › Lohn: Mitarbeiter und die Abrechnung eines Monats. Haben rechnet Lohnsteuer und Sozialversicherung, hält
@@ -165,8 +166,9 @@ function MitarbeiterListe({ data }: { data: Data }) {
       </div>
       {data.employees.length === 0 ? (
         <p className="muted" style={{ margin: 0 }}>
-          Noch keine Mitarbeiter. Haben rechnet {gesellschaft && "Gesellschafter-Geschäftsführer ohne Sozialversicherung, "}Minijobs mit Pauschsteuer und, als
-          Entwurf zum Gegenprüfen, versicherungspflichtig Beschäftigte mit festem Monatsgehalt.
+          Noch keine Mitarbeiter. Den ersten legst du mit „Mitarbeiter anlegen“ an, danach rechnest du jeden Monat mit „Monat abrechnen“ ab. Haben rechnet{" "}
+          {gesellschaft && "Gesellschafter-Geschäftsführer ohne Sozialversicherung, "}Minijobs mit Pauschsteuer und, als Entwurf zum Gegenprüfen, Angestellte
+          mit festem Monatsgehalt und Sozialversicherung. Beispiel: eine Aushilfe im Minijob oder eine Angestellte mit 3.000 € brutto im Monat.
         </p>
       ) : (
         <table className="report-table stack-table">
@@ -220,7 +222,7 @@ function LohnPage() {
     <>
       <div className="page-head">
         <div>
-          <div className="eyebrow">Personal</div>
+          <div className="eyebrow">{menueGruppe("/lohn")}</div>
           <h1>Lohn {data.monat.name}</h1>
         </div>
         <MonatWahl data={data} />

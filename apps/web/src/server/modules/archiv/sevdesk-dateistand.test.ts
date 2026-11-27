@@ -3,6 +3,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import antworten from "../../../../../../packages/import/test-fixtures/sevdesk/buchhaltung-1.0/dateistand.json";
 import { setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { json, sevdeskFakeFetch } from "./test-sevdesk-api.ts";
 
 /*
  * #345: Drei Zustände fehlender Dateien aus sevDesk, getrennt in Fortschritt, Belegansicht, Abgleich und Export.
@@ -20,7 +21,6 @@ const fx = antworten as unknown as {
   rechnungMitDokument: { invoice: Raw };
 };
 const TOKEN = "0123456789abcdef0123456789abcdef";
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const pdf = (text: string) =>
   json({
     objects: { base64Encoded: true, content: Buffer.from(`%PDF-1.4\n% ${text}\n`).toString("base64"), filename: `${text}.pdf`, mimetype: "application/pdf" },
@@ -41,7 +41,7 @@ describe.skipIf(!testDatabaseUrl).each([
 ] as const)("sevDesk: Dateistand der Belege, %s und %s (Postgres)", (kontenrahmen, versteuerung) => {
   let sql: postgres.Sql;
   let sevdesk: typeof import("./sevdesk.ts");
-  let archiv: typeof import("./lexoffice.ts");
+  let archiv: typeof import("./umzug-abgleich.ts") & typeof import("./umzug-belege.ts");
   let dateistand: typeof import("./dateistand.ts");
   let exporter: typeof import("./export.ts");
   /** Abrufe, die gerade scheitern; ein zweiter Lauf leert die Menge */
@@ -63,7 +63,7 @@ describe.skipIf(!testDatabaseUrl).each([
   beforeAll(async () => {
     sql = await setupTestDb();
     sevdesk = await import("./sevdesk.ts");
-    archiv = await import("./lexoffice.ts");
+    archiv = { ...(await import("./umzug-abgleich.ts")), ...(await import("./umzug-belege.ts")) };
     dateistand = await import("./dateistand.ts");
     exporter = await import("./export.ts");
     const importPkg = await import("@haben/import");
@@ -76,16 +76,11 @@ describe.skipIf(!testDatabaseUrl).each([
           minIntervalMs: 0,
           maxRetries: 0,
           sleep: async () => {},
-          fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
-            expect(init?.method ?? "GET").toBe("GET");
-            const url = new URL(String(input));
-            const path = url.pathname.replace(/^\/api\/v1/, "");
+          fetch: sevdeskFakeFetch(({ path, url, method, list }) => {
+            expect(method).toBe("GET");
             calls.push(path);
-            const list = (objects: unknown[]) => json({ objects: url.searchParams.get("offset") === "0" ? objects : [] });
             if (broken.has(path)) return path.endsWith("getXml") ? json({ error: { message: "Serverfehler" } }, 500) : json({ error: {} }, 404);
             switch (path) {
-              case "/Tools/bookkeepingSystemVersion":
-                return json({ objects: { version: "1.0" } });
               case "/Voucher":
                 return list([mitDatei, ohneDatei, gut]);
               case "/Invoice":
@@ -103,15 +98,7 @@ describe.skipIf(!testDatabaseUrl).each([
               case "/Invoice/ID_302/getXml":
                 return xml();
             }
-            if (
-              /^\/(Contact|ContactAddress|CommunicationWay|CreditNote|Order|CheckAccount|CheckAccountTransactionLog|VoucherPos|VatReport|Part|TaxSet)$/.test(
-                path,
-              )
-            )
-              return list([]);
-            if (/^\/Invoice\/[^/]+\/getPositions$/.test(path)) return list([]);
-            return json({ error: { message: `unbekannt ${path}` } }, 404);
-          }) as typeof fetch,
+          }),
         }),
     );
     await sevdesk.saveSevdeskKey("test-user", TOKEN);
@@ -151,8 +138,10 @@ describe.skipIf(!testDatabaseUrl).each([
   });
 
   it("lässt eine Rechnung ohne PDF und einen fehlgeschlagenen Abruf nicht als ohne Datei bestätigen", async () => {
-    await expect(dateistand.confirmWithoutFile("test-user", await idOf("invoice/ID_301"), "")).rejects.toThrow("Original-PDF");
-    await expect(dateistand.confirmWithoutFile("test-user", await idOf("voucher/ID_101"), "")).rejects.toThrow("sevDesk nennt zu diesem Beleg eine Datei");
+    await expect(dateistand.confirmWithoutFile("test-user", await idOf("invoice/ID_301"), "")).rejects.toThrow(/Original-PDF.*Erneut abrufen/);
+    await expect(dateistand.confirmWithoutFile("test-user", await idOf("voucher/ID_101"), "")).rejects.toThrow(
+      /sevDesk nennt zu diesem Beleg eine Datei.*Erneut abrufen/,
+    );
     await expect(dateistand.confirmWithoutFile("test-user", await idOf("voucher/ID_103"), "")).rejects.toThrow("hat eine Datei");
   });
 

@@ -10,6 +10,7 @@ import { useAction } from "../../lib/use-action.ts";
 import { createFristenAbo, getFristen, reactivateFristenAbo, revokeFristenAbo } from "../../server/functions/fristen.ts";
 import styles from "../../styles/auswertungen.css?url";
 import { Field } from "../../components/Field.tsx";
+import { menueGruppe } from "../../lib/menue-gruppe.ts";
 
 export const Route = createFileRoute("/_app/fristen")({
   loader: () => getFristen(),
@@ -31,6 +32,19 @@ const ART_LABEL: Record<Frist["art"], string> = {
   einspruch: "Einspruch",
   zertifikat: "Zertifikat",
   sv: "Sozialversicherung",
+};
+
+const ART_KLARTEXT: Record<Frist["art"], string> = {
+  ustva: "Umsatzsteuer melden und zahlen",
+  zm: "Leistungen und Lieferungen an Firmen im EU-Ausland melden",
+  kapest: "Steuer auf Gewinnausschüttungen anmelden und zahlen",
+  lsta: "Lohnsteuer deiner Mitarbeiter anmelden und zahlen",
+  lstb: "Jahresbescheinigung über den Lohn je Mitarbeiter",
+  erklaerung: "Steuererklärung für das ganze Jahr",
+  vorauszahlung: "Einkommensteuer im Voraus, wenn das Finanzamt sie festsetzt",
+  einspruch: "Einspruch gegen einen Bescheid einlegen",
+  zertifikat: "Zertifikat für das Senden an ELSTER erneuern",
+  sv: "Beiträge und Meldungen für Mitarbeiter an die Sozialversicherung",
 };
 
 /** Zustand einer Frist: erledigt, Hinweis (Haben prüft es nicht) oder offen, ab 7 Tagen vorher dringend */
@@ -64,6 +78,7 @@ function FristRow({ frist, today }: { frist: Frist; today: string }) {
       </td>
       <td data-label="Art" className="small">
         {ART_LABEL[frist.art]}
+        <div className="muted">{ART_KLARTEXT[frist.art]}</div>
       </td>
       <td data-label="Status">
         <FristStatus frist={frist} today={today} />
@@ -97,7 +112,7 @@ function Gruppe({ titel, fristen, today, leer, kurz }: { titel: string; fristen:
                 Datum
               </th>
               <th scope="col">Frist</th>
-              <th scope="col" style={{ width: 140 }}>
+              <th scope="col" style={{ width: 220 }}>
                 Art
               </th>
               <th scope="col" style={{ width: 150 }}>
@@ -133,14 +148,14 @@ function FristenPage() {
     <>
       <div className="page-head">
         <div>
-          <div className="eyebrow">Steuertermine</div>
+          <div className="eyebrow">{menueGruppe("/fristen")}</div>
           <h1>Fristen</h1>
         </div>
       </div>
       <p className="muted small" style={{ margin: 0, maxWidth: 760 }}>
-        Voranmeldungen, Jahreserklärungen, Vorauszahlungen, Einspruchsfristen aus dem <Link to="/finanzamt">ELSTER-Postfach</Link> und der Ablauf des
-        Zertifikats, dazu Beitragsnachweise und Meldungen im <Link to="/sv-meldeportal">SV-Meldeportal</Link>. Fällt eine Steuerfrist auf ein Wochenende oder
-        einen Feiertag, gilt der nächste Werktag. Erledigt ist, was echt übermittelt oder als im Portal abgegeben vermerkt ist.
+        Steuertermine: Voranmeldungen, Jahreserklärungen, Vorauszahlungen, Einspruchsfristen aus dem <Link to="/finanzamt">ELSTER-Postfach</Link> und der Ablauf
+        des Zertifikats, dazu Beitragsnachweise und Meldungen im <Link to="/sv-meldeportal">SV-Meldeportal</Link>. Fällt eine Steuerfrist auf ein Wochenende
+        oder einen Feiertag, gilt der nächste Werktag. Erledigt ist, was echt übermittelt oder als im Portal abgegeben vermerkt ist.
       </p>
       <div className="stack" style={{ gap: 16 }}>
         {ueberfaellig.length > 0 && <Gruppe titel="Überfällig" fristen={ueberfaellig} today={today} />}
