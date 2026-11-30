@@ -22,7 +22,7 @@ import {
   getDocument,
   supplierCategory,
   supplierPayment,
-  listDocuments,
+  belegliste,
   MAX_DOCUMENT_SIZE,
   queueExtraction,
   queueOverview,
@@ -31,7 +31,14 @@ import {
   updateDocument,
   uploadDocument,
 } from "../modules/belege/index.ts";
-import { belegeMitGleicherNummer, extractionAvailable, extractionSettings, supplierSuggestion } from "../modules/belege/index.ts";
+import {
+  belegeMitGleicherNummer,
+  documentIdsByText,
+  extractionAvailable,
+  extractionSettings,
+  supplierSuggestion,
+  zeigtZahlungen,
+} from "../modules/belege/index.ts";
 import {
   listSettlements,
   openAmount,
@@ -44,13 +51,14 @@ import {
 import { authMiddleware, readMiddleware } from "../middleware.ts";
 import { ownAccountsOverview } from "../modules/eigene-konten/index.ts";
 import { extractionLimitsSchema, listContactChoices, loadCompany, saveExtractionLimits, setExtractionPaused } from "../modules/stammdaten/index.ts";
-import { belegGirocodeFuer, documentBankAllocations, documentIbanCheck, documentSepaTransfers } from "../modules/bank/index.ts";
+import { belegGirocodeFuer, documentBankAllocations, documentIbanCheck, documentPaymentList, documentSepaTransfers } from "../modules/bank/index.ts";
 import { buchungenZu } from "../modules/buchhaltung/index.ts";
 import { db, schema } from "../db/index.ts";
 import { eq } from "drizzle-orm";
 import { UserError } from "../errors.ts";
 import { today } from "../today.ts";
-import { detailId } from "./schemas.ts";
+import { detailId, textSucheSchema } from "./schemas.ts";
+import { beleglisteSchema } from "../../lib/belegliste.ts";
 
 /** KI-Auslesung läuft nach der Antwort weiter; Fehler landen am Beleg. */
 const inBackground = (work: Promise<void>) => void work.catch((error) => console.error("Belegauslesung", error));
@@ -60,16 +68,23 @@ const categoryOptions = (kontenrahmen: Kontenrahmen) => BELEGKATEGORIEN.map((val
 
 export const getDocuments = createServerFn({ method: "GET" })
   .middleware([readMiddleware])
-  .handler(async ({ context }) => {
+  .validator(beleglisteSchema)
+  .handler(async ({ data, context }) => {
     // Postfach für Belege per E-Mail ist eine Einstellung des Inhabers
     const inbox = context.user.role === "inhaber" ? await loadInboxSettings() : null;
     return {
-      documents: await listDocuments(),
+      ...(await belegliste(data, (await loadCompany()).kontenrahmen)),
       aiAvailable: extractionAvailable(),
       queue: await queueOverview(),
       inbox: inbox?.enabled ? { username: inbox.username, folder: inbox.folder, lastRunAt: inbox.lastRunAt, lastError: inbox.lastError } : null,
     };
   });
+
+/** Belege, die über Positionsbeschreibung oder Notiz zur Suche der Liste passen (#2075), solange die Liste im Browser sucht */
+export const getDocumentTextHits = createServerFn({ method: "GET" })
+  .middleware([readMiddleware])
+  .validator(textSucheSchema)
+  .handler(({ data }) => documentIdsByText(data.suche));
 
 export const getDocumentDetail = createServerFn({ method: "GET" })
   .middleware([readMiddleware])
@@ -92,6 +107,8 @@ export const getDocumentDetail = createServerFn({ method: "GET" })
       buchungen: result.document.lockedAt ? ((await buchungenZu(["document", "freigabe"], [data])).get(data) ?? []) : [],
       // Vermerk: für diesen Beleg erzeugte SEPA-Überweisungen
       sepaTransfers: await documentSepaTransfers(data),
+      // Zahlungen über die Bank oder bar, je mit dem Weg zum Umsatz bzw. ins Kassenbuch (#2187)
+      payments: zeigtZahlungen(result.document, cancellation !== null) ? await documentPaymentList(data) : null,
       // GiroCode zum Überweisen, solange der Beleg über die Bank offen ist; bezahlen kann nur der Inhaber (#1967)
       girocode: await belegGirocodeFuer(context.user.role, data, today()),
       // IBAN der E-Rechnung gegen die des Kontakts (#410)
@@ -104,7 +121,7 @@ export const getDocumentDetail = createServerFn({ method: "GET" })
       cancellationDate: result.document.lockedAt && !cancellation ? await plannedCancellationDate(data, today()) : null,
       today: today(),
       // Vor und zurück in der Reihenfolge der Belegliste
-      navigation: documentNavigation(await listDocuments(), data),
+      navigation: await documentNavigation(data),
       assetId: asset?.id ?? null,
       privateShares: company.privateShares,
       rechtsform: company.rechtsform,

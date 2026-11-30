@@ -1,13 +1,15 @@
 import { formatEuro } from "@haben/core";
 import { Link, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { elsterNotice } from "../lib/elster.ts";
+import { abgabePille, elsterNotice } from "../lib/elster.ts";
 import { useAction } from "../lib/use-action.ts";
 import { type getAnnualReturns, submitKapgReturn } from "../server/functions/annual.ts";
 import { ElsterSubmit } from "./ElsterSubmit.tsx";
+import { VermerkAbschnitt } from "./jahreserklaerung/AbgabeVermerken.tsx";
 import { teileHinweise } from "../lib/hinweise.ts";
 import { Icon } from "./Icon.tsx";
 import { Status } from "./Status.tsx";
+import { ScrollTable } from "./ScrollTable.tsx";
 
 /*
  * GmbH und UG auf der Seite Jahreserklärung: Körperschaftsteuer- und Gewerbesteuererklärung mit den Werten aus der
@@ -84,6 +86,16 @@ function HinweisKasten({ issues, info }: { issues: Hinweis[]; info: boolean }) {
   );
 }
 
+/** Neben dem Titel: übermittelt oder außerhalb abgegeben (#2174) mit Tag, sonst nichts */
+function AbgabeStand({ teil }: { teil: Pick<Kapg["kst"], "sent" | "submitted"> }) {
+  if (!teil.sent && !teil.submitted) return null;
+  return (
+    <Status tone="ok" inline>
+      {abgabePille({ sent: teil.sent?.createdAt ?? null, submitted: teil.submitted }).text}
+    </Status>
+  );
+}
+
 function Zeile({ label, value, total }: { label: string; value: string; total?: boolean }) {
   return (
     <tr style={total ? { fontWeight: 600 } : undefined}>
@@ -95,7 +107,35 @@ function Zeile({ label, value, total }: { label: string; value: string; total?: 
   );
 }
 
+/**
+ * Rechte Spalte einer Erklärung: Senden über ERiC und, solange nichts übermittelt ist, „Schon anders abgegeben?“ für die
+ * Abgabe durch die Steuerberatung (#2174). Ist sie vermerkt, fehlt das Senden; ohne eigene Hersteller-ID steht der Vermerk
+ * vorn wie bei der Umsatzsteuer (#2114).
+ */
 function Senden({ form, data, blocked, sent }: { form: "kst" | "gewst"; data: Data; blocked: boolean; sent: boolean }) {
+  const kapg = data.kapg!;
+  const vermerkt = kapg[form].submitted;
+  const senden = !vermerkt && <SendenKarte form={form} data={data} blocked={blocked} sent={sent} />;
+  const ohneSenden = !data.herstellerIdConfigured;
+  return (
+    <div className="stack">
+      {!ohneSenden && senden}
+      {!sent && (
+        <VermerkAbschnitt
+          art={form}
+          year={data.year}
+          today={data.today}
+          berechnet={0}
+          vermerkt={vermerkt}
+          gesperrt={kapg.closed ? null : `Vermerken geht erst, wenn ${data.year} abgeschlossen ist.`}
+        />
+      )}
+      {ohneSenden && senden}
+    </div>
+  );
+}
+
+function SendenKarte({ form, data, blocked, sent }: { form: "kst" | "gewst"; data: Data; blocked: boolean; sent: boolean }) {
   const router = useRouter();
   const submit = useServerFn(submitKapgReturn);
   const { busy, notice, setNotice, run } = useAction();
@@ -141,16 +181,11 @@ export function KstSection({ data }: { data: Data }) {
     <section className="grid-main jump-target" id="kst" aria-labelledby="kst-heading">
       <div className="card" style={{ gap: 12 }}>
         <h2 id="kst-heading" style={{ margin: 0 }}>
-          Körperschaftsteuererklärung{" "}
-          {k.sent && (
-            <Status tone="ok" inline>
-              Übermittelt
-            </Status>
-          )}
+          Körperschaftsteuererklärung <AbgabeStand teil={k} />
         </h2>
         <Hinweise issues={geteilt(data).nurA} />
         {w && (
-          <table className="report-table">
+          <ScrollTable className="report-table">
             <tbody>
               <Zeile label="Einkünfte aus Gewerbebetrieb (Anlage GK, Zeile 300)" value={ganzeEuro(w.einkuenfte)} />
               {w.verlustabzug.sockel + w.verlustabzug.quote > 0 && (
@@ -160,13 +195,13 @@ export function KstSection({ data }: { data: Data }) {
               <Zeile label="Körperschaftsteuer 15 %" value={ganzeEuro(w.kst)} total />
               {w.verlust && <Zeile label={`Verbleibender Verlustvortrag zum 31.12.${data.year}`} value={ganzeEuro(w.verlust.ende)} />}
             </tbody>
-          </table>
+          </ScrollTable>
         )}
         <p className="small muted" style={{ margin: 0 }}>
           Mit Anlage GK, ZVE, WA, KSt 1 F und, wenn es Verluste gibt, Anlage Verluste; in vollen Euro. Den Solidaritätszuschlag setzt das Finanzamt fest.
         </p>
       </div>
-      <Senden form="kst" data={data} blocked={blocked} sent={k.sent} />
+      <Senden form="kst" data={data} blocked={blocked} sent={k.sent !== null} />
     </section>
   );
 }
@@ -179,30 +214,25 @@ export function GewstSection({ data }: { data: Data }) {
     <section className="grid-main jump-target" id="gewst" aria-labelledby="gewst-heading">
       <div className="card" style={{ gap: 12 }}>
         <h2 id="gewst-heading" style={{ margin: 0 }}>
-          Gewerbesteuererklärung{" "}
-          {g.sent && (
-            <Status tone="ok" inline>
-              Übermittelt
-            </Status>
-          )}
+          Gewerbesteuererklärung <AbgabeStand teil={g} />
         </h2>
         <Hinweise issues={geteilt(data).nurB} />
         {w && (
-          <table className="report-table">
+          <ScrollTable className="report-table">
             <tbody>
               <Zeile label="Gewinn aus Gewerbebetrieb (Zeile 39)" value={formatEuro(w.gewinn)} />
               <Zeile label="Gewerbeertrag (berechnet)" value={formatEuro(w.gewerbeertrag)} />
               <Zeile label="Steuermessbetrag (berechnet)" value={formatEuro(w.messbetrag)} />
               <Zeile label="Gewerbesteuer (berechnet)" value={formatEuro(w.gewst)} total />
             </tbody>
-          </table>
+          </ScrollTable>
         )}
         <p className="small muted" style={{ margin: 0 }}>
           Gesendet werden Gewinn, Hinzurechnungen nach § 8 Nr. 1 GewStG in voller Höhe und der Gewerbeverlust des Vorjahres; Messbetrag und Steuer setzen
           Finanzamt und Gemeinde fest.
         </p>
       </div>
-      <Senden form="gewst" data={data} blocked={blocked} sent={g.sent} />
+      <Senden form="gewst" data={data} blocked={blocked} sent={g.sent !== null} />
     </section>
   );
 }

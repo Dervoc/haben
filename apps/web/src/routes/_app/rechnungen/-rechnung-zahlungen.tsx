@@ -10,8 +10,9 @@ import { useSubmitCheck } from "../../../lib/use-submit-check.ts";
 import { ausbuchenFehler } from "./-ausbuchen-pruefung.ts";
 import type { getInvoiceDetail } from "../../../server/functions/invoices.ts";
 import { ConfirmDialog } from "../../../components/ConfirmDialog.tsx";
+import { EinklappAbschnitt } from "../../../components/firma/EinklappAbschnitt.tsx";
 import { Field } from "../../../components/Field.tsx";
-import { VorgangLink } from "../../../components/Ledger.tsx";
+import { KeineZahlung, ZahlungZeilen } from "../../../components/Zahlungen.tsx";
 
 const appRoute = getRouteApi("/_app");
 
@@ -24,35 +25,8 @@ export function Payments({ invoiceId, payments, open, cashable }: { invoiceId: s
   return (
     <section className="card" aria-labelledby="payments-heading">
       <h2 id="payments-heading">Zahlungen</h2>
-      {payments.length === 0 && (
-        <p className="small muted" style={{ margin: 0 }}>
-          Noch keine Zahlung. Überweisungen ordnest du im <Link to="/bank">Bankabgleich</Link> zu.
-        </p>
-      )}
-      {payments.map((p) => (
-        <div key={p.id} className="history-row">
-          <span style={{ textDecoration: p.reversed ? "line-through" : undefined }}>
-            {/* Bankzahlung: auf ihren Umsatz, dort steht ihre Buchung (#1855) */}
-            {p.transactionId ? (
-              <VorgangLink vorgang={{ to: "/bank", umsatz: p.transactionId }} rolle={rolle}>
-                Bank
-              </VorgangLink>
-            ) : p.via === "bar" ? (
-              "bar"
-            ) : (
-              "Bank"
-            )}{" "}
-            am {formatDate(p.date)}
-            {p.via === "bar" && (
-              <span className="small muted">
-                {" "}
-                · <Link to="/kasse">Kassenbuch Nr. {p.cashNumber}</Link>
-              </span>
-            )}
-          </span>
-          <span className="small muted">{p.reversed ? (p.via === "bar" ? "storniert" : "aufgehoben") : formatEuro(p.amount)}</span>
-        </div>
-      ))}
+      {payments.length === 0 && <KeineZahlung rolle={rolle} />}
+      <ZahlungZeilen zahlungen={payments} rolle={rolle} />
       {open > 0 && cashable && (
         <div className="actions">
           <Link className="btn" to="/kasse" search={{ rechnung: invoiceId }}>
@@ -68,32 +42,43 @@ export type WriteOffRow = Awaited<ReturnType<typeof getInvoiceDetail>>["writeOff
 
 /**
  * Rest ausbuchen (§ 17 UStG): Skonto, das der Kunde abgezogen hat, oder ein Forderungsausfall, etwa bei Insolvenz.
- * Mindert Erlöse und Umsatzsteuer; mit einer Zahlung zusammen geht es im Bankabgleich („Rest als Skonto“).
+ * Mindert Erlöse und Umsatzsteuer; mit einer Zahlung zusammen geht es im Bankabgleich („Rest als Skonto“). Selten, deshalb
+ * eingeklappt mit dem offenen Betrag in der Überschrift (DESIGN.md, Felder; #2113); die Ausbuchungen stehen offen darüber.
  */
 export function WriteOffs({ invoiceId, open, writeOffs, today }: { invoiceId: string; open: number; writeOffs: WriteOffRow[]; today: string }) {
-  const router = useRouter();
-  const writeOffFn = useServerFn(writeOffRest);
-  const reverseFn = useServerFn(reverseWriteOffFn);
-  const { busy, notice, run } = useAction();
-  const [kind, setKind] = useState<"skonto" | "forderungsausfall">("forderungsausfall");
-  const [amount, setAmount] = useState(formatDecimal(open));
-  const [date, setDate] = useState(today);
-  const [reversing, setReversing] = useState<WriteOffRow | null>(null);
-  const parsed = parseEuro(amount);
-  const pruefung = useSubmitCheck(ausbuchenFehler({ betrag: amount, offen: open, datum: date }));
-
-  function onSubmit(event: FormEvent) {
-    event.preventDefault();
-    if (!pruefung.check() || parsed === null) return;
-    void run(async () => {
-      await writeOffFn({ data: { kind, invoiceId, date, amount: parsed } });
-      await router.invalidate();
-    }, "Ausgebucht.");
-  }
-
+  // Getrennt: Eine Meldung zum Aufheben gehört in die Karte, die zum Ausbuchen ins Formular, solange es noch steht
+  const zeilen = useAction();
+  const formular = useAction();
   return (
-    <section className="card" aria-labelledby="writeoff-heading">
-      <h2 id="writeoff-heading">Ausbuchen</h2>
+    <>
+      {writeOffs.length > 0 && (
+        <section className="card" aria-labelledby="writeoffs-heading">
+          <h2 id="writeoffs-heading">Ausbuchungen</h2>
+          <WriteOffRows
+            writeOffs={writeOffs}
+            busy={zeilen.busy || formular.busy}
+            run={(work) => {
+              // Nach dem Aufheben gilt „Ausgebucht.“ nicht mehr, auch nicht im Formular, das dann wieder erscheint
+              formular.setNotice(null);
+              return zeilen.run(work);
+            }}
+          />
+          <NoticeBanner notice={zeilen.notice} />
+          {open <= 0 && <NoticeBanner notice={formular.notice} />}
+        </section>
+      )}
+      {open > 0 && <RestAusbuchen invoiceId={invoiceId} open={open} today={today} action={formular} />}
+    </>
+  );
+}
+
+/** Die Ausbuchungen der Rechnung; eine ohne Zahlung lässt sich nach Rückfrage aufheben */
+function WriteOffRows({ writeOffs, busy, run }: { writeOffs: WriteOffRow[]; busy: boolean; run: ReturnType<typeof useAction>["run"] }) {
+  const router = useRouter();
+  const reverseFn = useServerFn(reverseWriteOffFn);
+  const [reversing, setReversing] = useState<WriteOffRow | null>(null);
+  return (
+    <>
       <ConfirmDialog
         open={reversing !== null}
         title="Ausbuchung aufheben?"
@@ -139,38 +124,63 @@ export function WriteOffs({ invoiceId, open, writeOffs, today }: { invoiceId: st
           </span>
         </div>
       ))}
-      {open > 0 && (
-        <form ref={pruefung.form} noValidate className="stack" style={{ gap: 10 }} onSubmit={onSubmit}>
-          <p className="small muted" style={{ margin: 0 }}>
-            Offen sind noch {formatEuro(open)}. Ausbuchen mindert Erlöse und Umsatzsteuer anteilig je Steuersatz (§ 17 UStG), bei Soll-Versteuerung in der
-            Voranmeldung des Monats der Ausbuchung. Hat der Kunde Skonto abgezogen, geht es mit der Zahlung zusammen im Bankabgleich oder bei einer Barzahlung
-            im Kassenbuch.
-          </p>
-          <div className="form-grid">
-            <Field label="Art">
-              {(control) => (
-                <select {...control} value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
-                  <option value="forderungsausfall">{WRITE_OFF_KINDS.forderungsausfall} (uneinbringlich)</option>
-                  <option value="skonto">{WRITE_OFF_KINDS.skonto}</option>
-                </select>
-              )}
-            </Field>
-            <Field label="Datum" error={pruefung.error("datum")}>
-              {(control) => <input {...control} type="date" value={date} onChange={(e) => setDate(e.target.value)} required />}
-            </Field>
-            <Field label="Betrag" error={pruefung.error("betrag")}>
-              {(control) => <input {...control} className="mono" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />}
-            </Field>
-          </div>
-          <NoticeBanner notice={notice} />
-          <div className="actions">
-            <button type="submit" className="btn" disabled={busy}>
-              Ausbuchen
-            </button>
-          </div>
-        </form>
-      )}
-      {open <= 0 && <NoticeBanner notice={notice} />}
-    </section>
+    </>
+  );
+}
+
+/**
+ * Formular zum Ausbuchen, zugeklappt. Abgeschickt wird es nur aufgeklappt, denn der Knopf steht darin; ein Fehler am Feld
+ * erscheint also nie im zugeklappten Abschnitt
+ */
+function RestAusbuchen({ invoiceId, open, today, action }: { invoiceId: string; open: number; today: string; action: ReturnType<typeof useAction> }) {
+  const router = useRouter();
+  const writeOffFn = useServerFn(writeOffRest);
+  const [offen, setOffen] = useState(false);
+  const [kind, setKind] = useState<"skonto" | "forderungsausfall">("forderungsausfall");
+  const [amount, setAmount] = useState(formatDecimal(open));
+  const [date, setDate] = useState(today);
+  const parsed = parseEuro(amount);
+  const pruefung = useSubmitCheck(ausbuchenFehler({ betrag: amount, offen: open, datum: date }));
+
+  function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (!pruefung.check() || parsed === null) return;
+    void action.run(async () => {
+      await writeOffFn({ data: { kind, invoiceId, date, amount: parsed } });
+      await router.invalidate();
+    }, "Ausgebucht.");
+  }
+
+  return (
+    <EinklappAbschnitt id="writeoff-heading" titel="Rest ausbuchen" kurz={`Offen: ${formatEuro(open)}`} offen={offen} onOffen={setOffen}>
+      <form ref={pruefung.form} noValidate className="stack" style={{ gap: 10 }} onSubmit={onSubmit}>
+        <p className="small muted" style={{ margin: 0 }}>
+          Ausbuchen mindert Erlöse und Umsatzsteuer anteilig je Steuersatz (§ 17 UStG), bei Soll-Versteuerung in der Voranmeldung des Monats der Ausbuchung. Hat
+          der Kunde Skonto abgezogen, geht es mit der Zahlung zusammen im Bankabgleich oder bei einer Barzahlung im Kassenbuch.
+        </p>
+        <div className="form-grid">
+          <Field label="Art">
+            {(control) => (
+              <select {...control} value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
+                <option value="forderungsausfall">{WRITE_OFF_KINDS.forderungsausfall} (uneinbringlich)</option>
+                <option value="skonto">{WRITE_OFF_KINDS.skonto}</option>
+              </select>
+            )}
+          </Field>
+          <Field label="Datum" error={pruefung.error("datum")}>
+            {(control) => <input {...control} type="date" value={date} onChange={(e) => setDate(e.target.value)} required />}
+          </Field>
+          <Field label="Betrag" error={pruefung.error("betrag")}>
+            {(control) => <input {...control} className="amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />}
+          </Field>
+        </div>
+        <NoticeBanner notice={action.notice} />
+        <div className="actions">
+          <button type="submit" className="btn" disabled={action.busy}>
+            Ausbuchen
+          </button>
+        </div>
+      </form>
+    </EinklappAbschnitt>
   );
 }

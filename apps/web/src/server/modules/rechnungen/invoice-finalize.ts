@@ -1,5 +1,5 @@
 import { formatRateMonth, lineAmount, outgoingTaxIssues, rateMonth } from "@haben/core";
-import { buildEInvoice, validateForFormat, type Buyer } from "@haben/einvoice";
+import { buildEInvoice, validateForFormat, type Buyer } from "@haben/dokumente";
 import { and, asc, eq, inArray, ne, or, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import type { UmsatzgrenzeBestaetigung } from "../../../lib/kleinunternehmer.ts";
@@ -104,6 +104,7 @@ export async function finalizeIssues(id: string, q: Db | Tx = db): Promise<strin
         await directDebitFor(invoice, company, q),
         await loadUnitCodes(q),
       ),
+      company,
     );
     issues.push(...validateForFormat(preview));
   }
@@ -261,6 +262,7 @@ export async function finalizeDraft(tx: Tx, id: string, umsatzStand: UmsatzStand
       await directDebitFor(invoice, company, tx),
       await loadUnitCodes(tx),
     ),
+    company,
   );
   const rendered = await withCustomLayout("rechnung", await loadLetterhead(), (letterhead) => buildEInvoice({ ...doc, ...letterhead }));
   const now = new Date();

@@ -7,7 +7,7 @@ import { elsterClient, elsterMode } from "./modules/elster/index.ts";
 import { env } from "./env.ts";
 import { withLogComponent } from "./log-kontext.ts";
 import { type Job, recordJobRun } from "./metriken.ts";
-import { applyPublishedRates, runDueDauerbelege, runDueInboxFetch } from "./modules/belege/index.ts";
+import { applyPublishedRates, runDueDauerbelege, runDueInboxFetch, runDueTextebene } from "./modules/belege/index.ts";
 import { runDueExchangeRates } from "./modules/stammdaten/index.ts";
 import { runDueFristenMails, runDuePostfachFetch } from "./modules/finanzamt/index.ts";
 import { mindestbestandHinweis } from "./modules/liquiditaet/index.ts";
@@ -159,12 +159,17 @@ const JOBS: ScheduledJob[] = [
     label: "Umrechnungskurse",
     run: async () => {
       const result = await runDueExchangeRates(today());
-      if (!result) return true;
+      // Auch ohne neuen Abruf: Nach einem Update mit anderer Regel für den Monat des Kurses (#2093) stellt der erste Lauf
+      // ungebuchte Belege um. Ohne Kandidaten nur eine Abfrage
       const applied = await applyPublishedRates("system:kurse");
       const drafts = await applyPublishedRatesToDrafts("system:kurse");
-      console.log(
-        `Umrechnungskurse: ${result.added} neu, ${result.changed} geändert (bis ${result.latest ?? "–"}), ${applied} Belege und ${drafts} Rechnungsentwürfe umgerechnet`,
-      );
+      if (result) {
+        console.log(
+          `Umrechnungskurse: ${result.added} neu, ${result.changed} geändert (bis ${result.latest ?? "–"}), ${applied} Belege und ${drafts} Rechnungsentwürfe umgerechnet`,
+        );
+      } else if (applied + drafts > 0) {
+        console.log(`Umrechnungskurse: ${applied} Belege und ${drafts} Rechnungsentwürfe umgerechnet`);
+      }
       return true;
     },
   },
@@ -208,6 +213,17 @@ const JOBS: ScheduledJob[] = [
       const result = await runDueFristenMails(today(), new Date(), () => mindestbestandHinweis(today()));
       if (result?.sent) console.log(`Fristen-Erinnerung: ${result.sent} Frist(en) per E-Mail erinnert`);
       return true;
+    },
+  },
+  {
+    // Zuletzt: Nach einem Umzug mit vielen PDFs liest der erste Lauf bis zu zehn Minuten, die übrigen Jobs warten nicht darauf
+    task: "document_texts",
+    label: "Textebene der PDFs",
+    run: async () => {
+      const result = await runDueTextebene();
+      if (result.ausgelesen > 0) console.log(`Textebene der PDFs: ${result.ausgelesen} PDFs für die Suche ausgelesen`);
+      if (result.ohneWerkzeug) console.warn("Textebene der PDFs: pdftotext fehlt (poppler-utils), nichts ausgelesen");
+      return !result.ohneWerkzeug;
     },
   },
 ];
