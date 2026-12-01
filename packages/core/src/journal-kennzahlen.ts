@@ -1,5 +1,6 @@
 import type { Cents } from "./money.ts";
 import { ACCOUNTS, type Kontenrahmen, type Versteuerung } from "./posting.ts";
+import { isLegacyLineOnNewInputTaxAccount } from "./legacy-input-tax-lines.ts";
 
 /*
  * Kennzahlen der Umsatzsteuer-Voranmeldung aus Konto und Steuerschlüssel der Journalzeilen (#542, Schritt 2). Heute
@@ -102,17 +103,28 @@ function steuerkonto(
     case a.vorsteuer[1900]:
     case a.vorsteuer[700]:
       return { steuer: "kz66", seite: "soll" };
+    case a.vorsteuer[1600]:
+    case a.vorsteuer[500]:
+    case a.vorsteuer.custom:
+      // Eine Umbuchung von vor #696 ohne den Schlüssel des Kontos bleibt, was sie war: kein Steuerkonto
+      return isLegacyLineOnNewInputTaxAccount(kontenrahmen, zeile) ? undefined : { steuer: "kz66", seite: "soll" };
     // Zwischenkonto einer Gutschrift, die bereits Bezahltes erstattet: keine Kennzahl, auch wenn die Zeile einen
     // Steuerschlüssel trägt. Kz 66 mindert erst die Umbuchung beim Ausgleich (#786).
     case a.vorsteuerNochNichtAbziehbar:
+      return null;
+    // Umsatzsteuer nach § 13b, die erst mit Ablauf des Monats der Leistung bzw. der Zahlung entsteht (#2181): keine
+    // Kennzahl, Kz 46/47 zählt erst die Umbuchung auf ustRc
+    case a.ustRcNochNichtEntstanden:
       return null;
     case a.vorsteuerRc:
       return { steuer: "kz67", seite: "soll" };
     case a.vorsteuerIge[1900]:
     case a.vorsteuerIge[700]:
       return { steuer: "kz61", seite: "soll" };
+    // Die Umbuchung der geparkten Steuer (#2181) trägt die Bemessungsgrundlage an dieser Zeile; Belegbuchungen tragen sie
+    // an der Aufwandszeile, nie hier
     case a.ustRc:
-      return { steuer: zeile.taxCode === "RC13bDrittland" ? "kz85" : "kz47", seite: "haben" };
+      return zeile.taxCode === "RC13bDrittland" ? { steuer: "kz85", seite: "haben", bemessung: "kz84" } : { steuer: "kz47", seite: "haben", bemessung: "kz46" };
     case a.ustIge[1900]:
       return { steuer: "tax89", seite: "haben" };
     case a.ustIge[700]:

@@ -1,6 +1,6 @@
 ---
 name: "jahreswerte"
-description: "Amtliche Jahreswerte in Haben nachziehen (Lohnsteuer-PAP, Sozialversicherung, E-Bilanz-Taxonomie, ERiC, Normen, SKR03/SKR04). Wenn ein Issue mit dem Label jahreswerte offen ist oder ein Jahreswechsel-Test fehlschlägt."
+description: "Amtliche Jahreswerte in Haben nachziehen (Lohnsteuer-PAP, Sozialversicherung, E-Bilanz-Taxonomie, ERiC, Normen, SKR03/SKR04, Steuersätze nach § 12/§ 28 UStG). Wenn ein Issue mit dem Label jahreswerte offen ist oder ein Jahreswechsel-Test fehlschlägt."
 ---
 
 # Jahreswerte nachziehen
@@ -9,7 +9,7 @@ Was der Workflow „Jahreswerte prüfen“ beobachtet und warum, steht in `docs/
 
 ## Lohnsteuer: PAP
 
-Befunde `pap-<Jahr>`, `pap-<Jahr>-geaendert`, `est-tarif-<Jahr>`. Code in `packages/core/src/lohnsteuer/`.
+Befunde `pap-<Jahr>`, `pap-<Jahr>-geaendert`, `est-tarif-<Jahr>`, im Dezember `pap-<Jahr>-fehlt`. Ist bei `pap-<Jahr>-fehlt` nur ein Entwurf des BMF da, nichts nachziehen: Das Issue bleibt offen, bis der PAP beim BMF-Steuerrechner steht. Code in `packages/core/src/lohnsteuer/`.
 
 1. Das PAP-XML vom [BMF-Steuerrechner](https://www.bmf-steuerrechner.de/) laden (`/javax.faces.resource/daten/xmls/Lohnsteuer<Jahr>.xml.xhtml`) und unverändert als `Lohnsteuer<Jahr>.xml` neben `pap.ts` legen.
 2. Mit dem XML des Vorjahres vergleichen (`diff`). Ändern sich nur Zahlen, reicht `pap-<Jahr>.ts` nach dem Muster von `pap-2026.ts` mit Version, Stand und SHA-256 der Datei. Ändert sich der Ablauf einer Methode, die `pap.ts` überträgt (MPARA, MRE4JL, MRE4ABZ, MBERECH, MZTABFB, MLSTJAHR, UPEVP, MVSPKVPV, MVSPHB, UPMLST, MST5_6, UP5_6, UPTAB, MSOLZ, UPANTEIL), bekommt das neue Jahr eine eigene Übertragung; die alte bleibt für Korrekturen früherer Jahre.
@@ -19,7 +19,7 @@ Befunde `pap-<Jahr>`, `pap-<Jahr>-geaendert`, `est-tarif-<Jahr>`. Code in `packa
 
 ## Sozialversicherung
 
-Befund `sv-<Jahr>`. Code in `packages/core/src/sozialversicherung/`.
+Befunde `sv-<Jahr>`, im Dezember `sv-<Jahr>-fehlt`. Ein Wert, der noch nicht bekannt gemacht ist (etwa der Faktor F), bleibt offen, und `SV_<Jahr>` kommt erst mit allen Werten. Code in `packages/core/src/sozialversicherung/`.
 
 1. Die Werte sammeln, jeden mit Quelle: Sozialversicherungsrechengrößen-Verordnung (BBG KV/PV und RV/AV), Beitragssatz der Rentenversicherung, durchschnittlicher Zusatzbeitrag (BMG, Bundesanzeiger), Geringfügigkeitsgrenze und Faktor F (BMAS, Bundesanzeiger), Pflege- und Arbeitslosenversicherung, Insolvenzgeldumlage, Pauschalen und Umlagen der Minijob-Zentrale. Gesetze bei gesetze-im-internet.de, Bekanntmachungen im Bundesanzeiger, keine Ratgeber.
 2. In `werte.ts` `SV_<Jahr>` nach dem Muster von `SV_2026` anlegen, mit Quelle je Wert, und in `SV_JAHRE` in `index.ts` eintragen. `werte.test.ts` prüft Quellen, Faktor F und den Abgleich mit dem PAP desselben Jahres.
@@ -65,6 +65,8 @@ Befund `norm-<id>`. `scripts/jahreswerte/normen.json` nennt je Norm, wofür Habe
    bun scripts/jahreswerte/pruefen.ts --trocken --normen-schreiben
    ```
 
+Befund `normen-unerreichbar` (Normen zwei Läufe hintereinander nicht abrufbar): Schritte in [references/normen-unerreichbar.md](references/normen-unerreichbar.md).
+
 ## Kontenrahmen
 
 Befunde `datev-skr03`, `datev-skr04`. Widerspricht eine Kontenfunktion dem Gesetz, einer Kennzahl oder der Taxonomie, gilt die Norm. Die Regel für geänderte Konten steht in `docs/entwicklung.md`, Konventionen, „Geänderte Konten“.
@@ -79,6 +81,15 @@ Befunde `datev-skr03`, `datev-skr04`. Widerspricht eine Kontenfunktion dem Geset
 
 Neu genutzte Nummern können mit bestehenden eigenen Konten kollidieren (Konvention [„Neue Systemkonten“](../../../docs/entwicklung.md#konventionen)).
 
+## Steuersätze
+
+Kein eigener Befund: Anlass ist ein Gesetz, das einen Satz nach § 12 UStG ändert oder befristet (wie § 28 UStG für das zweite Halbjahr 2020). Die Tabelle `TAX_RATE_TABLE` in `packages/core/src/tax-rate.ts` hält je Satz Art, Basispunkte, Gültigkeit nach dem Tag der Leistung (§ 27 Abs. 1 UStG) und Quelle; der Eingangsbeleg zeigt nur, was am Tag der Leistung galt (#696). Ausgangsrechnungen, Dauerbelege und Importe lesen sie noch nicht (#2171).
+
+1. Die alte Zeile mit `bis` beenden, die neue mit `von` und Fundstelle im Bundesgesetzblatt anlegen; nie eine Zeile überschreiben, Belege früherer Leistungen brauchen sie.
+2. Steuerschlüssel und Konto des neuen Satzes in `inputTaxCode` und `inputTaxAccount` (`packages/core/src/posting.ts`) festlegen, das Konto in `ACCOUNTS.vorsteuer` (`kontenplan.ts`) mit Namen in `EXTRA_NAMES` (`buchhaltung/journal.ts`), mit Quelle zu Konto und DATEV-Steuerschlüssel (für 2020: DATEV-Serviceinformation Dok.-Nr. 1018040, Konten nach Buchungsjahr: DATEV Dok.-Nr. 1029365 und `input-tax-2020.ts`). Jede Stelle, die einen Schlüssel kennt, nennt `git grep -n VSt16`: Kz 66, Sperre für Sachbuchungen, Verprobung, `satzZumSchluessel`, Gesamtumsatz und Datenimport; jede zieht mit.
+3. Tests an den Grenzen (letzter alter, erster neuer Tag) in `tax-rate.test.ts` und `tax-rate-field.test.ts`, eine Buchung in SKR03 und SKR04 gegen Postgres (`average-tax-rate.test.ts`).
+4. Den Durchschnittssatz nach § 24 UStG pflegt Haben nicht als Vorgabe: Er ist ein eigener Satz mit Bestätigung.
+
 ## Abschlussbericht
 
-Issue, Pull Request, je Wert die Quelle, was offen blieb und warum.
+Issue, Pull Request, je Wert die Quelle, was offen blieb und warum. Der Workflow schließt keine Issues: Der Pull Request mit den Werten nennt neben `pap-<Jahr>` bzw. `sv-<Jahr>` auch das Issue `…-fehlt` mit `Umgesetzt #…`.

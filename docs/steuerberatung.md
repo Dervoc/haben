@@ -41,22 +41,34 @@ Ein Link gilt **einmal** und **72 Stunden**. Ist er abgelaufen oder verloren, er
 
 ## Was sich geändert hat
 
-Nach der Anmeldung landet die Steuerberatung auf ihrer Startseite **Steuerberatung**. Dort steht, was seit ihrem letzten Besuch dazugekommen ist, ähnlich dem Beleg-Alert in Lexware Office: neue und gebuchte Belege, festgeschriebene Rechnungen und Buchungen. Tragen neue Buchungen ein Datum vor dem letzten Besuch, weist Haben darauf hin, weil sie einen Zeitraum ändern, den die Steuerberatung vielleicht schon angesehen hat. Darunter stehen die Exporte je Jahr und die eigenen Passkeys.
+Nach der Anmeldung landet die Steuerberatung auf ihrer Startseite **Steuerberatung**. Dort steht, was seit ihrem letzten Besuch dazugekommen ist, ähnlich dem Beleg-Alert in Lexware Office: neue und gebuchte Belege, festgeschriebene Rechnungen und Buchungen. Tragen neue Buchungen ein Datum vor dem letzten Besuch, weist Haben darauf hin, weil sie einen Zeitraum ändern, den die Steuerberatung vielleicht schon angesehen hat. Darunter stehen die Exporte je Jahr, die eigenen Passkeys und die [Authenticator-App](einrichtung.md#anmeldung-mit-authenticator-app) zum Absichern der Passwort-Anmeldung; ab zwei Passkeys schaltet sie dort mit **Nur mit Passkey anmelden** die Anmeldung mit Passwort ab ([Konto anlegen](einrichtung.md#konto-anlegen)), zurücksetzen kann es dann nur der Inhaber.
 
 Als Inhaber siehst du dieselbe Seite unter `/steuerberatung`, um zu prüfen, was deine Steuerberatung sieht.
 
 ## Sperren und entfernen
 
-In der Liste der Zugänge steht bei jedem Konto die Rolle und die letzte Anmeldung.
+In der Liste der Zugänge steht bei jedem Konto die Rolle und die letzte Anmeldung. Die Aktionen für einen Zugang der Steuerberatung stehen im Menü **⋯** am Ende seiner Zeile.
 
-- **Sperren** beendet alle Sitzungen des Zugangs sofort und verhindert jede weitere Anmeldung, auch per Passkey. **Freigeben** hebt die Sperre auf.
-- **Entfernen** löscht den Zugang mit Passwort, Passkeys und Sitzungen. Name, E-Mail und Rolle bleiben im Änderungsprotokoll, ebenso jede frühere Anmeldung.
+- **Sperren** beendet alle Sitzungen des Zugangs sofort, zieht einen offenen [Link für ein neues Passwort](#neues-passwort) zurück und verhindert jede weitere Anmeldung, auch per Passkey. **Freigeben** hebt die Sperre auf.
+- **Passwort zulassen** steht bei einem Zugang, der sich nur mit Passkey anmeldet (**nur Passkey**, [Konto anlegen](einrichtung.md#konto-anlegen)), und schaltet die Anmeldung mit Passwort wieder ein, etwa nach verlorenen Geräten.
+- **Link für neues Passwort** erzeugt einen Link, mit dem die Steuerberatung ein neues Passwort setzt, siehe [Neues Passwort](#neues-passwort).
+- **Entfernen** löscht den Zugang mit Passwort, Passkeys, Authenticator und Sitzungen. Name, E-Mail und Rolle bleiben im Änderungsprotokoll, ebenso jede frühere Anmeldung.
 
 Den Zugang des Inhabers kann man weder sperren noch entfernen.
 
+## Neues Passwort
+
+Hat die Steuerberatung ihr Passwort vergessen, behält sie ihren Zugang samt Protokoll: Du schickst ihr einen Link, mit dem sie ein neues Passwort setzt. Das geht nur im Standardmodus und nur für einen Zugang der Steuerberatung, der nicht gesperrt ist; dein eigenes Passwort setzt der Betreiber mit `local-owner.ts` neu ([Passkeys und Domain](installation.md#passkeys-und-domain)).
+
+1. Unter **Einstellungen › Sicherheit › Zugänge** im Menü **⋯** des Zugangs **Link für neues Passwort** wählen.
+2. Den Link kopieren und auf einem sicheren Weg schicken. Haben zeigt ihn nur dieses eine Mal; gespeichert ist nur ein Hash.
+3. Die Steuerberatung öffnet den Link, setzt ein Passwort mit mindestens 12 Zeichen und meldet sich danach damit an.
+
+Der Link gilt **einmal** und **72 Stunden**. Ein neuer Link macht den vorigen ungültig, **Zurückziehen** den offenen. Mit dem neuen Passwort endet jede Sitzung des Zugangs, und die Anmeldung mit Passwort geht wieder, auch wenn vorher **nur Passkey** galt; Passkeys und Authenticator bleiben. **Sperren** zieht einen offenen Link zurück; nach dem Freigeben brauchst du einen neuen. Haben verschickt keine E-Mail, und auf der Anmeldeseite gibt es kein „Passwort vergessen“.
+
 ## Protokoll
 
-Jede Anmeldung steht mit Zeitpunkt, Konto, Rolle und Art (Passwort, Passkey, SSO, nach der Einladung) im Änderungsprotokoll, das als Hash-Kette gegen nachträgliche Änderung gesichert ist ([Buchhaltung in Haben](buchhaltung.md#manipulationserkennung-hash-kette-und-siegel)). Im SSO-Modus stehen dort auch jede Bestätigung, Änderung und jeder Entzug der Rolle (`sso_roles`) und jede Übernahme eines bestehenden Kontos durch den Betreiber. Ebenso stehen dort jedes Konto mit seiner Rolle, jede Einladung und jedes Sperren und Entfernen, jeweils mit dem Konto, das es getan hat. Jede Änderung trägt die ID des handelnden Kontos; Name und Rolle dazu stehen in derselben Kette. Passwörter und Sitzungen stehen nicht darin.
+Jede Anmeldung steht mit Zeitpunkt, Konto, Rolle und Art (Passwort, Passkey, Authenticator, Wiederherstellungscode, SSO, nach der Einladung) im Änderungsprotokoll, das als Hash-Kette gegen nachträgliche Änderung gesichert ist ([Buchhaltung in Haben](buchhaltung.md#manipulationserkennung-hash-kette-und-siegel)). Im SSO-Modus stehen dort auch jede Bestätigung, Änderung und jeder Entzug der Rolle (`sso_roles`) und jede Übernahme eines bestehenden Kontos durch den Betreiber. Ebenso stehen dort jedes Konto mit seiner Rolle, jede Einladung, jeder Link für ein neues Passwort mit Einlösen oder Zurückziehen und jedes Sperren und Entfernen, jeweils mit dem Konto, das es getan hat. Jede Änderung trägt die ID des handelnden Kontos; Name und Rolle dazu stehen in derselben Kette. Bei einer Passwort-Anmeldung mit aktivierter Zwei-Faktor-Prüfung wird erst der erfolgreiche zweite Schritt als Anmeldung protokolliert. Eine Passkey-Anmeldung steht unmittelbar als Passkey im Protokoll. Einrichtung, Aktivierung, Entfernen und Ersetzen der Wiederherstellungscodes stehen ebenfalls im Protokoll. Passwörter, Sitzungen, Authenticator-Schlüssel und Wiederherstellungscodes stehen nicht darin.
 
 ## Sicherheit
 

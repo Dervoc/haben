@@ -1,6 +1,6 @@
 import { AUFLADUNG, type DirectBooking, type OffeneKorrektur, zahlungMitKorrektur, type ZahlungMitKorrektur } from "@haben/core";
 import { aufladungWahl, type KategorieWahl } from "../../components/KategorieFelder.tsx";
-import { zaehlerText } from "../../components/ListenFilter.tsx";
+import { grenzeText, zaehlerText } from "../../components/ListenFilter.tsx";
 import type { getBankOverview } from "../../server/functions/bank.ts";
 import { today as todayInGermany } from "../../server/today.ts";
 import type { AufzuhebendeZuordnung } from "../../components/ZuordnungAufheben.tsx";
@@ -139,8 +139,10 @@ export function restAngebot(target: Posten | undefined, tx: Detail["transaction"
   const feeRest = target && !korrektur && target.type !== "ustva" && tx.amount > 0 && target.open > tx.open ? tx.open - target.open : 0;
   // Zahlung unter dem offenen Betrag: Rest ausbuchen (Skonto, Forderungsausfall) statt als Teilzahlung stehen lassen
   const rest = target && Math.sign(target.open) === Math.sign(tx.open) && Math.abs(target.open) > Math.abs(tx.open) ? target.open - tx.open : 0;
+  // Mit offener Korrektur, die den Rest nicht ausgleicht, auch kein Rest als Skonto oder Forderungsausfall: Ausbuchen lässt sich
+  // nur der Stand nach der Korrektur, den ganzen Rest weist der Server ab (#2136)
   const restKinds: RestArt[] =
-    rest === 0 || korrektur
+    rest === 0 || korrektur || (target?.type === "invoice" && (target.openCorrections?.length ?? 0) > 0)
       ? []
       : target?.type === "invoice" && tx.amount > 0
         ? ["skonto", "forderungsausfall"]
@@ -166,6 +168,17 @@ export function bankStand(konten: readonly Pick<Data["accounts"][number], "openC
 }
 
 export const UMSATZ_WOERTER = ["Umsatz", "Umsätze", "Umsätzen"] as const;
+
+/**
+ * Satz unter der Liste an ihrer Grenze. Sind Partner von Zahlung und Gebühr nachgeladen (#2248), zeigt die Liste mehr als
+ * die ersten 500 Umsätze in weniger Zeilen: dann ohne „die ersten“ und mit dem Grund für die Zahl.
+ */
+export function umsatzGrenzeText(gezeigt: number, grenze: NonNullable<Data["grenze"]>): string {
+  if (!grenze.partner) return grenzeText(gezeigt, grenze.treffer, UMSATZ_WOERTER);
+  const zahl = (n: number) => n.toLocaleString("de-DE");
+  const anzahl = grenze.treffer === null ? `${zahl(gezeigt)} Umsätze` : `${zahl(gezeigt)} von ${zahl(grenze.treffer)} Umsätzen`;
+  return `Angezeigt sind ${anzahl}; Zahlung und Gebühr stehen in einer Zeile. Suche und Filter finden auch die übrigen.`;
+}
 
 /**
  * Zähler der Filterleiste (#1974): Zeilen der Liste von allen Umsätzen der gezeigten Konten. An der Grenze der Liste

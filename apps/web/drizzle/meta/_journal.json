@@ -2626,6 +2626,132 @@
       "when": 1796031720204,
       "tag": "0374_textebene_umzugsarchiv",
       "breakpoints": true
+    },
+    {
+      "idx": 375,
+      "version": "7",
+      "when": 1796043341693,
+      "tag": "0375_teilleistungen_13b",
+      "breakpoints": true
+    },
+    {
+      "idx": 376,
+      "version": "7",
+      "when": 1796072344783,
+      "tag": "0376_nur_passkey",
+      "breakpoints": true
+    },
+    {
+      "idx": 377,
+      "version": "7",
+      "when": 1796072354768,
+      "tag": "0377_nur_passkey_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 378,
+      "version": "7",
+      "when": 1796074587012,
+      "tag": "0378_authenticator",
+      "breakpoints": true
+    },
+    {
+      "idx": 379,
+      "version": "7",
+      "when": 1796074597211,
+      "tag": "0379_authenticator_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 380,
+      "version": "7",
+      "when": 1796104081058,
+      "tag": "0380_ki_schluessel",
+      "breakpoints": true
+    },
+    {
+      "idx": 381,
+      "version": "7",
+      "when": 1796104087149,
+      "tag": "0381_ki_schluessel_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 382,
+      "version": "7",
+      "when": 1796108729139,
+      "tag": "0382_sitzung_anmeldeart",
+      "breakpoints": true
+    },
+    {
+      "idx": 383,
+      "version": "7",
+      "when": 1796114587844,
+      "tag": "0383_iab",
+      "breakpoints": true
+    },
+    {
+      "idx": 384,
+      "version": "7",
+      "when": 1796117748768,
+      "tag": "0384_korrektur_ohne_original",
+      "breakpoints": true
+    },
+    {
+      "idx": 385,
+      "version": "7",
+      "when": 1796119205999,
+      "tag": "0385_passwort_link",
+      "breakpoints": true
+    },
+    {
+      "idx": 386,
+      "version": "7",
+      "when": 1796119226008,
+      "tag": "0386_passwort_link_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 387,
+      "version": "7",
+      "when": 1796124168729,
+      "tag": "0387_mail_gesendet_ablage",
+      "breakpoints": true
+    },
+    {
+      "idx": 388,
+      "version": "7",
+      "when": 1796129700990,
+      "tag": "0388_average_tax_rate_applies",
+      "breakpoints": true
+    },
+    {
+      "idx": 389,
+      "version": "7",
+      "when": 1796130649315,
+      "tag": "0389_sevdesk_bankumsaetze",
+      "breakpoints": true
+    },
+    {
+      "idx": 390,
+      "version": "7",
+      "when": 1796130668659,
+      "tag": "0390_sevdesk_bankumsaetze_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 391,
+      "version": "7",
+      "when": 1796131231841,
+      "tag": "0391_sevdesk_anfangsbestand",
+      "breakpoints": true
+    },
+    {
+      "idx": 392,
+      "version": "7",
+      "when": 1796131234402,
+      "tag": "0392_sevdesk_anfangsbestand_trigger",
+      "breakpoints": true
     }
   ]
 }

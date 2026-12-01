@@ -5,10 +5,10 @@ import { TransactionStatus } from "../../components/BankStatus.tsx";
 import { UmsatzBetrag, useGebuehrZeilen } from "../../components/BankGebuehr.tsx";
 import { formatDate } from "../../lib/format.ts";
 import { getBankOverview } from "../../server/functions/bank.ts";
-import { isDialogOpen } from "../../components/ConfirmDialog.tsx";
+import { INPUT_SELECTOR, isDialogOpen } from "../../components/ConfirmDialog.tsx";
 import { BestaetigenLeiste, useBestaetigen, useLeertasteMarkiert, ZeilenMarkierung } from "../../components/BankBestaetigen.tsx";
 import { BankSortierKopf } from "../../components/BankSortierKopf.tsx";
-import { type Data, nextOpenAfter, UMSATZ_WOERTER } from "./-bank-daten.ts";
+import { type Data, nextOpenAfter, umsatzGrenzeText } from "./-bank-daten.ts";
 import { Fortschritt, LeereListe } from "./-bank-fortschritt.tsx";
 import { AllocationPanel } from "./-bank-zuordnung.tsx";
 import { useFintsZustand } from "../../components/FintsAbruf.tsx";
@@ -16,7 +16,7 @@ import { Icon } from "../../components/Icon.tsx";
 import type { Kontokarte } from "../../lib/kontenkarten.ts";
 import { KontoVerbindenKopf, NameUndZweckDialog, useDateiImport } from "./-bank-konto.tsx";
 import { UMSATZ_SUCHE_MAX, UmsatzFilter } from "./-bank-filter.tsx";
-import { grenzeText, textInAdresse } from "../../components/ListenFilter.tsx";
+import { textInAdresse } from "../../components/ListenFilter.tsx";
 import { AmazonAbrufStatus, useAmazonAbruf } from "../../components/AmazonAbruf.tsx";
 import { amazonSpEingerichtetFn } from "../../server/functions/amazon.ts";
 import { menueGruppe } from "../../lib/menue-gruppe.ts";
@@ -79,7 +79,7 @@ function useUmsatzTasten(transactions: Data["transactions"], index: number) {
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       const target = event.target as HTMLElement;
-      if (isDialogOpen() || target.closest("input, select, textarea, [contenteditable]") || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (isDialogOpen() || target.closest(INPUT_SELECTOR) || event.metaKey || event.ctrlKey || event.altKey) return;
       const step = event.key === "j" ? 1 : event.key === "k" ? -1 : 0;
       if (!step) return;
       const next = transactions[index + step];
@@ -112,7 +112,8 @@ function BankPage() {
     result: search.abruf ? { ok: search.abruf === "ok", message: search.meldung ?? "" } : null,
     von: "/bank",
   });
-  const datei = useDateiImport(data);
+  // Die Meldungen des Amazon-Abrufs stehen bei denen des Dateiimports; schließen schließt sie auch auf dem Server (#2209)
+  const datei = useDateiImport(data, () => amazon.meldungenSchliessen());
   useNeuAusAdresse(datei.fokussieren);
   // Ohne Zugang und Amazon-Konto fragt die Seite nicht nach dem Stand (#2042)
   const amazon = useAmazonAbruf(datei.setMessages, Boolean(data.amazonAbruf && data.accounts.some((a) => a.provider === "amazon")));
@@ -274,7 +275,7 @@ function UmsatzListe({
         ))}
         {data.grenze && (
           <p className="muted small" style={{ margin: 0, padding: "12px 20px 0" }}>
-            {grenzeText(data.transactions.length, data.grenze.treffer, UMSATZ_WOERTER)}
+            {umsatzGrenzeText(data.transactions.length, data.grenze)}
           </p>
         )}
       </section>

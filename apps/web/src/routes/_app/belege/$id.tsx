@@ -5,16 +5,17 @@ import { z } from "zod/mini";
 import { DocumentCancellation } from "../../../components/DocumentCancellation.tsx";
 import { type DuplikatZiel, useBelegDuplizieren } from "../../../components/BelegDuplizieren.tsx";
 import { BelegVerrechnung } from "../../../components/BelegVerrechnung.tsx";
+import { BelegVorschau } from "../../../components/BelegVorschau.tsx";
 import { DocumentStatus } from "../../../components/DocumentStatus.tsx";
 import { IbanCheck } from "../../../components/IbanCheck.tsx";
 import { Icon } from "../../../components/Icon.tsx";
 import { formatDate, formatDateTime } from "../../../lib/format.ts";
 import { getDocumentDetail } from "../../../server/functions/documents.ts";
-import { ConfirmDialog, isDialogOpen } from "../../../components/ConfirmDialog.tsx";
+import { ConfirmDialog, INPUT_SELECTOR, isDialogOpen } from "../../../components/ConfirmDialog.tsx";
 import { DocumentForm } from "./-beleg-formular.tsx";
 import { BelegGirocode } from "./-beleg-girocode.tsx";
 import { BelegZahlungen } from "./-beleg-zahlungen.tsx";
-import { type Detail, Preview } from "./-beleg-vorschau.tsx";
+import type { Detail } from "./-beleg-vorschau.tsx";
 
 export const Route = createFileRoute("/_app/belege/$id")({
   /** geprueft: nach dem Buchen war kein Beleg mehr „Zu prüfen“; dupliziert und vorhanden: nach „Beleg duplizieren“ */
@@ -68,7 +69,7 @@ function DocumentPage() {
           {/* Status neben dem Titel wie bei Rechnung und Angebot (DESIGN.md › Seitenkopf); am Handy bricht er darunter */}
           <div className="title-with-status">
             <h1>{doc.supplierName || "Neuer Beleg"}</h1>
-            <DocumentStatus status={doc.status} extractionStatus={doc.extractionStatus} cancelled={data.cancellation !== null} />
+            <DocumentStatus status={doc.status} extractionStatus={doc.extractionStatus} cancelled={data.cancellation !== null} keinBeleg={data.keinBeleg} />
           </div>
         </div>
         <div className="actions">
@@ -97,7 +98,7 @@ function DocumentPage() {
       </ConfirmDialog>
       <BelegMeldungen data={data} inhaber={inhaber} geprueft={Boolean(geprueft)} />
       <div className="editor-grid doc-editor">
-        <Preview doc={doc} />
+        <BelegVorschau beleg={doc} />
         <div className="stack">
           {/* Offener Beleg über die Bank: GiroCode zum Überweisen, oben, damit er auf dem Handy ohne Scrollen erreichbar ist (#1967) */}
           {data.girocode && <BelegGirocode code={data.girocode} contactId={doc.supplierContactId} />}
@@ -174,7 +175,7 @@ function useBelegWechsel(navigation: { previousId: string | null; nextId: string
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       const target = event.target as HTMLElement;
-      if (isDialogOpen() || target.closest("input, select, textarea, [contenteditable]") || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (isDialogOpen() || target.closest(INPUT_SELECTOR) || event.metaKey || event.ctrlKey || event.altKey) return;
       const id =
         event.key === "j" || event.key === "ArrowRight"
           ? navigation.nextId
@@ -197,10 +198,7 @@ function useBelegWechsel(navigation: { previousId: string | null; nextId: string
     function onStart(event: TouchEvent) {
       const target = event.target as HTMLElement;
       const touch = event.touches[0];
-      start =
-        event.touches.length === 1 && touch && !isDialogOpen() && !target.closest("input, select, textarea, [contenteditable]")
-          ? { x: touch.clientX, y: touch.clientY }
-          : null;
+      start = event.touches.length === 1 && touch && !isDialogOpen() && !target.closest(INPUT_SELECTOR) ? { x: touch.clientX, y: touch.clientY } : null;
     }
     function onEnd(event: TouchEvent) {
       const touch = event.changedTouches[0];

@@ -15,12 +15,14 @@ import {
   trefferliste,
   ueberSchnellsuche,
 } from "./einrichtung.ts";
+import { footerAction } from "./pick-option.ts";
 import { LAPTOP, sichtbar } from "./kopfzeile.ts";
 import { abzugEinspielen } from "./abzug.ts";
 import { receiptJpeg } from "./belegbild.ts";
 import { vorsteuerPruefen } from "./belege-vorsteuer.ts";
 import { serverAufrufe } from "./warten.ts";
 import { eingabeNachAktion, fokusNachFehlschlag, gesperrtBisNeuGeladen, kurzNacheinanderSpeichern } from "./felder-sperre.ts";
+import { pickTaxRate } from "./pick-tax-rate.ts";
 
 /**
  * Abschnitt von belege-steuern (#1742) mit eigenem Server und eigener Datenbank, parallel zu den anderen Abschnitten:
@@ -556,7 +558,7 @@ test("Beleg mit § 13b: Steuer selbst berechnet, gezahlt wird netto", async ({ b
   await expect(page.getByText("Zu zahlen (netto)")).toBeVisible();
   await page.getByLabel("Netto", { exact: true }).fill("200");
   await expect(page.getByLabel("Steuer § 13b")).toHaveValue("38,00");
-  await page.getByRole("combobox", { name: /^Satz/ }).selectOption("700");
+  await pickTaxRate(page.getByRole("combobox", { name: /^Satz/ }), "7");
   await expect(page.getByLabel("Steuer § 13b")).toHaveValue("14,00");
   await page.getByRole("combobox", { name: /^Wer schuldet die Umsatzsteuer/ }).selectOption("drittland");
   await expect(page.getByLabel("Steuer § 13b")).not.toBeEditable();
@@ -564,10 +566,15 @@ test("Beleg mit § 13b: Steuer selbst berechnet, gezahlt wird netto", async ({ b
   await page.getByRole("button", { name: "Speichern", exact: true }).click();
   expect((await gespeichert).ok()).toBe(true);
   await expect(page.getByRole("button", { name: "Speichern", exact: true })).toBeDisabled();
-  // Altbestand: Die bisherige Maske erlaubte, selbst geschuldete Steuer manuell auf 0 zu setzen.
+  // Altbestand: Die bisherige Maske erlaubte, selbst geschuldete Steuer manuell auf 0 zu setzen. Erst wenn die Seite
+  // nach dem Speichern nichts mehr schreibt, und neu geladen erst, wenn die 0 gelesen wird: Sonst lädt das Formular
+  // noch die alte Steuer und gilt nicht als ungespeichert (Wackler in der CI, #2305)
+  await page.waitForLoadState("networkidle");
+  const id = page.url().split("/").pop()!;
   const sql = postgres(databaseUrlFuer(DURCHLAUF), { max: 1 });
   try {
-    await sql`update document_amounts set tax = 0 where document_id = ${page.url().split("/").pop()!}`;
+    await sql`update document_amounts set tax = 0 where document_id = ${id}`;
+    await expect.poll(async () => (await sql`select tax from document_amounts where document_id = ${id}`).map((r) => r.tax)).toEqual([0]);
   } finally {
     await sql.end();
   }
@@ -621,7 +628,7 @@ test("Beleg mit Bruttobetrag: Netto und Vorsteuer vorgerechnet, Satzwechsel beh�
   await expect(amounts.getByLabel("Netto", { exact: true })).toHaveValue("100,00");
   await expect(amounts.getByLabel("Vorsteuer", { exact: true })).toHaveValue("19,00");
   // Anderer Satz: das Brutto bleibt, Netto und Vorsteuer ändern sich
-  await amounts.getByRole("combobox", { name: /^Satz/ }).selectOption("700");
+  await pickTaxRate(amounts.getByRole("combobox", { name: /^Satz/ }), "7");
   await expect(amounts.getByLabel("Netto", { exact: true })).toHaveValue("111,21");
   await expect(amounts.getByLabel("Vorsteuer", { exact: true })).toHaveValue("7,79");
   await expect(amounts.getByLabel("Brutto", { exact: true })).toHaveValue("119,00");
@@ -667,19 +674,19 @@ test("Beleg gespeichert und neu geöffnet: Vorsteuer folgt Netto und Satz, ein B
   await speichernUndNeuLaden();
   await amounts.getByLabel("Netto", { exact: true }).fill("200,00");
   await expect(amounts.getByLabel("Vorsteuer", { exact: true })).toHaveValue("38,00");
-  await amounts.getByRole("combobox", { name: /^Satz/ }).selectOption("700");
+  await pickTaxRate(amounts.getByRole("combobox", { name: /^Satz/ }), "7");
   await expect(amounts.getByLabel("Vorsteuer", { exact: true })).toHaveValue("14,00");
   // Aus dem Brutto gespeichert: ein anderer Satz behält das Brutto wie direkt nach der Eingabe
-  await amounts.getByRole("combobox", { name: /^Satz/ }).selectOption("1900");
+  await pickTaxRate(amounts.getByRole("combobox", { name: /^Satz/ }), "19");
   await amounts.getByLabel("Brutto", { exact: true }).fill("45,00");
   await expect(amounts.getByLabel("Vorsteuer", { exact: true })).toHaveValue("7,18");
   await speichernUndNeuLaden();
-  await amounts.getByRole("combobox", { name: /^Satz/ }).selectOption("700");
+  await pickTaxRate(amounts.getByRole("combobox", { name: /^Satz/ }), "7");
   await expect(amounts.getByLabel("Netto", { exact: true })).toHaveValue("42,06");
   await expect(amounts.getByLabel("Vorsteuer", { exact: true })).toHaveValue("2,94");
   await expect(amounts.getByLabel("Brutto", { exact: true })).toHaveValue("45,00");
   // Vorsteuer laut Rechnung von Hand: bleibt nach dem Öffnen stehen
-  await amounts.getByRole("combobox", { name: /^Satz/ }).selectOption("1900");
+  await pickTaxRate(amounts.getByRole("combobox", { name: /^Satz/ }), "19");
   await amounts.getByLabel("Netto", { exact: true }).fill("100,00");
   await amounts.getByLabel("Vorsteuer", { exact: true }).fill("18,99");
   await speichernUndNeuLaden();
@@ -1213,7 +1220,9 @@ test("Lieferant im Kontaktverzeichnis und im Beleg auswählen", async ({ browser
   await go("/rechnungen/neu");
   // Nur Kunden in der Suche: Für den Lieferanten bleibt allein das Anlegen
   await page.getByRole("combobox", { name: "Kunde", exact: true }).fill("Hetzner");
-  await expect(trefferliste(page).getByRole("option")).toHaveText("„Hetzner“ als neuen Kunden anlegen");
+  await expect(page.getByText("Kein Kunde passt.")).toBeVisible();
+  await expect(trefferliste(page)).toBeHidden();
+  await expect(footerAction(page, "„Hetzner“ als neuen Kunden anlegen")).toBeVisible();
 
   await go("/belege");
   await page
@@ -1351,7 +1360,9 @@ test("Dauerbeleg: Lieferanten suchen und direkt anlegen, ohne die Eingaben zu ve
   const kontakte = page.getByRole("combobox", { name: "Aus den Kontakten" });
   // Gesucht wird auch nach der Lieferantennummer; die Zeile zeigt Nummer und Ort
   await kontakte.fill("L-4711");
-  await expect(trefferliste(page).getByRole("option")).toHaveCount(2);
+  // Ein Treffer; das Anlegen steht in der Fußzeile, nicht unter den Optionen
+  await expect(trefferliste(page).getByRole("option")).toHaveCount(1);
+  await expect(footerAction(page, "„L-4711“ als neuen Lieferanten anlegen")).toBeVisible();
   await expect(trefferliste(page).getByRole("option").first()).toContainText("Suchfirma Nord GmbH");
   await expect(trefferliste(page).getByRole("option").first()).toContainText("L-4711 · Kiel");
   await trefferliste(page).getByRole("option").first().click();
@@ -1495,7 +1506,10 @@ test("Eigene Konten: anlegen, am Beleg und in der Aufteilung wählen, buchen, ar
   await waehleKategorie(split.getByLabel("Kategorie").nth(1), "buero");
   await split.getByRole("textbox", { name: "Netto", exact: true }).nth(1).fill("40,00");
   await expect(split.getByLabel("Eigenes Konto")).toHaveCount(1);
+  // Erst neu laden, wenn das Speichern beim Server angekommen ist: „aufgeteilt auf 2 Zeilen“ zeigt schon das Formular
+  const aufgeteilt = page.waitForResponse((r) => r.url().includes("/_serverFn/") && r.request().method() === "POST");
   await page.getByRole("button", { name: "Speichern" }).click();
+  expect((await aufgeteilt).ok()).toBe(true);
   await expect(page.getByText(/aufgeteilt auf 2 Zeilen/)).toBeVisible();
   await page.reload();
   await page.waitForLoadState("networkidle");
@@ -1559,6 +1573,78 @@ test("Leistungszeitraum: zwei Felder am Beleg, gespeichert und wieder angezeigt 
   await weitereAngabenOeffnen(page);
   await expect(page.getByLabel("Leistung von")).toHaveValue(day(-24));
   await expect(page.getByLabel("Leistung bis")).toHaveValue(day(-9));
+});
+
+/**
+ * Letzter Tag des zweiten Monatsabschnitts ab `von` (§ 188 Abs. 2 und 3 BGB, wie teilleistungsmonate in @haben/core):
+ * Teilleistungen je Monat gehen nur mit ganzen Abschnitten.
+ */
+function zweiMonateAb(von: string): string {
+  const [jahr, monat, tag] = von.split("-").map(Number) as [number, number, number];
+  const ziel = monat + 1; // Monatsindex ab 0: zwei Monate nach `von`
+  const letzter = new Date(Date.UTC(jahr, ziel + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(jahr, ziel, tag > letzter ? letzter : tag - 1)).toISOString().slice(0, 10);
+}
+
+test("Teilleistungen je Monat: Häkchen nur bei § 13b mit EU-Leistung über mehrere Monate, gespeichert, nach dem Buchen gesperrt (#2182)", async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  await go("/belege");
+  await page
+    .locator("input[type=file][multiple]")
+    .setInputFiles([{ name: "abo-monate.jpg", mimeType: "image/jpeg", buffer: await receiptJpeg(browser, "Abo Cloud Ltd") }]);
+  await expect(page.getByText("abo-monate.jpg: abgelegt.")).toBeVisible();
+  await page
+    .getByRole("link", { name: /abo-monate\.jpg/ })
+    .first()
+    .click();
+  await page.waitForURL(/belege\/[0-9a-f-]{36}$/);
+  const belegdatum = page.getByLabel("Belegdatum");
+  await belegdatum.waitFor({ state: "visible", timeout: 30_000 });
+
+  await page.getByLabel("Lieferant", { exact: true }).fill("Abo Cloud Ltd");
+  await belegdatum.fill(day(-9));
+  await waehleKategorie(page.getByLabel("Kategorie"), "software");
+  await page.getByLabel("Netto", { exact: true }).fill("300,00");
+  await weitereAngabenOeffnen(page);
+  // Zwei ganze Monatsabschnitte: Die Teilleistungen enden in verschiedenen Monaten
+  await page.getByLabel("Leistung von").fill(day(-80));
+  await page.getByLabel("Leistung bis").fill(zweiMonateAb(day(-80)));
+  const haekchen = page.getByRole("checkbox", { name: /^Teilleistungen je Monat/ });
+  const schuldner = page.getByRole("combobox", { name: /^Wer schuldet die Umsatzsteuer/ });
+  // Ohne § 13b, beim Drittland und mit einem Zeitraum in nur einem Monat ändert es nichts und fehlt
+  await expect(haekchen).toHaveCount(0);
+  await schuldner.selectOption("eu");
+  await expect(haekchen).toBeVisible();
+  await expect(haekchen).not.toBeChecked();
+  await expect(haekchen).toHaveAccessibleDescription(/verteilt Netto und Steuer gleichmäßig/);
+  await schuldner.selectOption("drittland");
+  await expect(haekchen).toHaveCount(0);
+  await schuldner.selectOption("eu");
+  await page.getByLabel("Leistung von").fill(day(-20));
+  await expect(haekchen).toHaveCount(0);
+  await page.getByLabel("Leistung von").fill(day(-80));
+  await haekchen.check();
+  await expect(page.locator("details.weitere-angaben > summary")).toContainText("je Monat");
+
+  const speichern = serverAufrufe(page);
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await speichern.fertig();
+  await page.reload();
+  await belegdatum.waitFor({ state: "visible", timeout: 30_000 });
+  await expect(page.locator("details.weitere-angaben > summary")).toContainText("je Monat");
+  await weitereAngabenOeffnen(page);
+  await expect(haekchen).toBeChecked();
+
+  // Gebucht: gesperrt wie die übrigen Felder; auf dem Beleg bleiben
+  await page.getByLabel("Nach dem Buchen zum nächsten offenen Beleg").uncheck();
+  await page.getByRole("button", { name: "Bestätigen und buchen" }).click();
+  await bestaetigen(page, "Buchen");
+  await expect(page.getByText(/Gebucht .*festgeschrieben/)).toBeVisible();
+  await weitereAngabenOeffnen(page);
+  await expect(haekchen).toBeChecked();
+  await expect(haekchen).toBeDisabled();
 });
 
 test("Beleg prüfen: Seltenes ist eingeklappt, zeigt Gesetztes in der Überschrift und klappt bei einem Fehler auf (#1253)", async ({ browser }) => {

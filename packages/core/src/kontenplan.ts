@@ -1,3 +1,4 @@
+import { INPUT_TAX_2020_ACCOUNTS } from "./input-tax-2020.ts";
 import { isKapitalgesellschaft, type Rechtsform } from "./rechtsform.ts";
 
 /*
@@ -27,7 +28,15 @@ export const ACCOUNTS = {
     },
     ust: { 1900: "1776", 700: "1771" },
     ustNichtFaellig: { 1900: "1766", 700: "1761" },
-    vorsteuer: { 1900: "1576", 700: "1571" },
+    /**
+     * Vorsteuer je Satz; `custom` für einen eigenen Satz am Eingangsbeleg (#696), etwa den Durchschnittssatz eines Land- oder
+     * Forstwirts (§ 24 UStG): DATEV-Kontenrahmen SKR03 2026, 1570 „Abziehbare Vorsteuer“, kein Automatikkonto, Kz 66.
+     * 16 % und 5 % (1.7.–31.12.2020, § 28 UStG) bis Buchungsjahr 2023 auf 1575 „Abziehbare Vorsteuer 16 %“ und 1568
+     * „Abziehbare Vorsteuer 5 %“, ab 2024 auf 1570: DATEV hat 1575/1568 zum Jahreswechsel 2023/2024 gelöscht bzw. reserviert
+     * (DATEV Dok.-Nr. 1029365, Kap. 4.1; input-tax-2020.ts). Die Schlüssel 9 und 8 arbeiteten in der Zeit mit 16 % und 5 %
+     * (DATEV-Serviceinformation Dok.-Nr. 1018040, Abschnitt 5).
+     */
+    vorsteuer: { 1900: "1576", 700: "1571", ...INPUT_TAX_2020_ACCOUNTS.SKR03 },
     /**
      * Zwischenkonto für die Vorsteuer einer Gutschrift, die bereits Bezahltes erstattet (#786): Die Berichtigung wird nach
      * § 17 Abs. 1 Satz 2 und 8 UStG erst gezogen, wenn das Geld zurückkommt oder verrechnet wird. DATEV-Kontenrahmen 2026,
@@ -38,6 +47,13 @@ export const ACCOUNTS = {
     /** § 13b: selbst geschuldete Umsatzsteuer und die Vorsteuer daraus */
     ustRc: "1787",
     vorsteuerRc: "1577",
+    /**
+     * § 13b Abs. 1 mit Leistung nach dem Belegmonat (#2181): die selbst geschuldete Steuer, die erst mit Ablauf des Monats
+     * der Leistung bzw. der Zahlung entsteht, bis zur Umbuchung auf ustRc. DATEV-Kontenrahmen 2026, SKR03 1725
+     * „Umsatzsteuer in Folgeperiode fällig (§§ 13 Abs. 1 Nr. 6 und 13b Abs. 2 UStG)“ (S. 10, sonstige Verbindlichkeiten,
+     * kein Automatikkonto, keine Kennzahl). Die Vorsteuer daraus wartet auf vorsteuerNochNichtAbziehbar mit VSt13b.
+     */
+    ustRcNochNichtEntstanden: "1725",
     /**
      * Innergemeinschaftlicher Erwerb (§ 1a UStG): Erwerbsteuer und Vorsteuer daraus, je Satz (DATEV-Kontenrahmen SKR03 2026;
      * 1772 und 1572 sind die Konten ohne Satz, Haben nimmt sie für 7 %). Kein Automatikkonto: Haben bucht die Steuer selbst.
@@ -101,11 +117,17 @@ export const ACCOUNTS = {
     },
     ust: { 1900: "3806", 700: "3801" },
     ustNichtFaellig: { 1900: "3816", 700: "3811" },
-    vorsteuer: { 1900: "1406", 700: "1401" },
+    /**
+     * Wie SKR03; `custom`: DATEV-Kontenrahmen SKR04 2026, 1400 „Abziehbare Vorsteuer“ (#696). 16 % und 5 %: bis
+     * Buchungsjahr 2023 auf 1405 und 1403, ab 2024 auf 1400 (DATEV Dok.-Nr. 1029365, Kap. 4.1)
+     */
+    vorsteuer: { 1900: "1406", 700: "1401", ...INPUT_TAX_2020_ACCOUNTS.SKR04 },
     /** Zwischenkonto wie SKR03 1548; DATEV-Kontenrahmen 2026, SKR04 1434 „Vorsteuer in Folgeperiode/im Folgejahr abziehbar“ */
     vorsteuerNochNichtAbziehbar: "1434",
     ustRc: "3837",
     vorsteuerRc: "1407",
+    /** Wie SKR03 1725; DATEV-Kontenrahmen 2026, SKR04 3865 „Umsatzsteuer in Folgeperiode fällig (§§ 13 Abs. 1 Nr. 6 und 13b Abs. 2 UStG)“ (S. 14) */
+    ustRcNochNichtEntstanden: "3865",
     /** Innergemeinschaftlicher Erwerb (DATEV-Kontenrahmen SKR04 2026; 3802 und 1402 ohne Satz, für 7 %) */
     ustIge: { 1900: "3804", 700: "3802" },
     vorsteuerIge: { 1900: "1404", 700: "1402" },

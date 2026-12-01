@@ -3,6 +3,7 @@ export type {
   SevAccountingType,
   SevAsset,
   SevCheckAccount,
+  SevCheckAccountTransaction,
   SevCheckAccountTransactionLog,
   SevCommunicationWay,
   SevContact,
@@ -62,4 +63,6 @@ export {
   type SevAnlage,
   type SevAnlageStand,
 } from "./anlagen.ts";
-export { sevAccountCategory, type SevAccountCategory, type SevAccountNumbers } from "./kategorie.ts";
+export { sevAccountCategory, sevDatevNumbers, type SevAccountCategory, type SevAccountNumbers } from "./kategorie.ts";
+export { mapSevBankumsaetze, sevBankKontoArt, SEV_UMSATZ_STATUS, type SevBankKontoArt, type SevBankumsatz } from "./bankumsaetze.ts";
+export { mapSevPersonenkonten, type SevAccountingContact, type SevPersonenkonto, type SevPersonenkontoOhneKontakt } from "./personenkonten.ts";
