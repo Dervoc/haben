@@ -657,7 +657,7 @@ test("Beleg stornieren und neu erfassen: Gegenbuchung, Hinweis am Beleg, Entwurf
   await waehleKategorie(page.getByLabel("Kategorie"), "software");
   // Wie im Anlass (#237): der Bruttobetrag im Feld „Netto“
   await page.getByLabel("Netto", { exact: true }).fill("119,00");
-  await page.getByRole("button", { name: "Bestätigen und buchen" }).click();
+  await page.locator(".page-head").getByRole("button", { name: "Buchen", exact: true }).click();
   await bestaetigen(page, "Buchen");
   await expect(page.getByText(/Gebucht .*festgeschrieben/)).toBeVisible();
 
@@ -679,7 +679,7 @@ test("Beleg stornieren und neu erfassen: Gegenbuchung, Hinweis am Beleg, Entwurf
   await expect(page.getByLabel("Netto", { exact: true })).toHaveValue("119,00");
   await page.getByLabel("Netto", { exact: true }).fill("100,00");
   await page.getByLabel("Vorsteuer", { exact: true }).fill("19,00");
-  await page.getByRole("button", { name: "Bestätigen und buchen" }).click();
+  await page.locator(".page-head").getByRole("button", { name: "Buchen", exact: true }).click();
   await bestaetigen(page, "Buchen");
   await expect(page.getByText(/Gebucht .*festgeschrieben/)).toBeVisible();
 
@@ -1280,6 +1280,20 @@ test("Fahrzeug der GmbH übernehmen: keine Staffel nach § 7 Abs. 2a EStG, linea
   // Letztes Jahr: Rest bis Juli 2031 abzüglich des Erinnerungswerts
   await expect(plan.locator(".table-row", { hasText: /^2031/ })).toContainText("3.887,89");
   expect(await axe(), "/anlagen/<id> Fahrzeug mit Erinnerungswert").toEqual([]);
+
+  const sonderAfa = page.getByRole("button", { name: "Sonder-AfA speichern" });
+  await page.getByLabel("2026 (€)", { exact: true }).fill("5.000,00");
+  await page.getByRole("checkbox", { name: /maßgebliche Vorjahresgewinn/ }).check();
+  await sonderAfa.click();
+  const gespeichert = page.getByRole("status").filter({ hasText: "Sonder-AfA gespeichert." });
+  await expect(gespeichert).toBeVisible();
+  await expect(plan.locator(".table-row", { hasText: /^2026/ })).toContainText("6.666,67");
+  await expect(plan.locator(".table-row", { hasText: /^2026/ })).not.toContainText("Sonder-AfA");
+  await page.reload();
+  await expect(page.getByLabel("2026 (€)", { exact: true })).toHaveValue("5.000,00");
+  await page.getByLabel("2026 (€)", { exact: true }).fill("0,00");
+  await sonderAfa.click();
+  await expect(gespeichert).toBeVisible();
 });
 
 test("Anzeige nach Rechtsform: nichts, was es nur im Einzelunternehmen gibt", async () => {

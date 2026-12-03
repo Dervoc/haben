@@ -17,12 +17,14 @@ import {
   ohneAxeVerstoesse,
   axeVerstoesse,
   zahlungsdienstleisterKonto,
+  belegLoeschen,
 } from "./einrichtung.ts";
 import { LAPTOP } from "./kopfzeile.ts";
 import { abzugEinspielen } from "./abzug.ts";
 import { receiptJpeg } from "./belegbild.ts";
 import { eingabeNachAktion, fokusNachFehlschlag, kurzNacheinanderSpeichern } from "./felder-sperre.ts";
 import { pickTaxRate } from "./pick-tax-rate.ts";
+import { pruefeDateiZumAbrufstichtag } from "./bank-datei-abruf.ts";
 
 /**
  * Abschnitt von belege-steuern (#1742) mit eigenem Server und eigener Datenbank, parallel zu den anderen Abschnitten:
@@ -328,8 +330,7 @@ test("Beleg als Anlagegut: Wechsel von Fahrzeug zu Sonstige Transportmittel läs
   await page.getByRole("combobox", { name: "Art", exact: true }).selectOption({ label: "Sonstige Transportmittel (z. B. Anhänger, Lastenrad, Boot)" });
   await expect(page.getByLabel("Nutzungsdauer in Jahren")).toHaveValue("");
   // Nicht buchen: der Beleg würde die folgenden Auswertungen verändern
-  await page.getByRole("button", { name: "Löschen" }).click();
-  await bestaetigen(page, "Beleg löschen");
+  await belegLoeschen(page);
   await page.waitForURL(/\/belege$/);
 });
 
@@ -723,14 +724,14 @@ test("Beleg: Kategorie und Bezahlung aus früheren Belegen des Lieferanten, mit 
     await beleg(n);
     await waehleKategorie(page.getByLabel("Kategorie"), "telefon");
     await page.getByLabel("Privat bezahlt (Privateinlage)").check();
-    await page.getByRole("button", { name: "Bestätigen und buchen" }).click();
+    await page.locator(".page-head").getByRole("button", { name: "Buchen", exact: true }).click();
     await bestaetigen(page, "Buchen");
     await page.waitForLoadState("networkidle");
     await expect(page.getByText(/Der Beleg ist festgeschrieben/)).toBeVisible();
   }
   // Der dritte: Hinweise mit Anzahl und Tag der letzten Buchung, gewählt wird erst mit „übernehmen“
   await beleg(3);
-  await page.locator(".doc-actions").getByRole("button", { name: "Speichern" }).click();
+  await page.locator(".page-head").getByRole("button", { name: "Speichern" }).click();
   await page.waitForLoadState("networkidle");
   const heute = new Date().toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Europe/Berlin" });
   const kategorie = page.locator(".field").filter({ has: page.getByLabel("Kategorie") });
@@ -745,7 +746,7 @@ test("Beleg: Kategorie und Bezahlung aus früheren Belegen des Lieferanten, mit 
   await expect(page.getByLabel("Kategorie")).toHaveValue(kategorieName("telefon"));
   // Nichts ist gebucht, bis bestätigt wird
   await expect(page.getByText(/Der Beleg ist festgeschrieben/)).toBeHidden();
-  await page.getByRole("button", { name: "Bestätigen und buchen" }).click();
+  await page.locator(".page-head").getByRole("button", { name: "Buchen", exact: true }).click();
   await bestaetigen(page, "Buchen");
   await page.waitForLoadState("networkidle");
   await expect(page.getByText(/Der Beleg ist festgeschrieben/)).toBeVisible();
@@ -906,7 +907,7 @@ test("Abweichende IBAN der E-Rechnung: Warnung am Beleg, gesperrt unter Überwei
   // gibt es dann nicht mehr
   await waehleKategorie(page.getByRole("combobox", { name: "Kategorie Zeile 1", exact: true }), "software");
   await waehleKategorie(page.getByRole("combobox", { name: "Kategorie Zeile 2", exact: true }), "software");
-  await page.getByRole("button", { name: "Bestätigen und buchen" }).click();
+  await page.locator(".page-head").getByRole("button", { name: "Buchen", exact: true }).click();
   await bestaetigen(page, "Buchen");
   await expect(page.getByText(/Gebucht .*festgeschrieben/)).toBeVisible();
   ibanBeleg = new URL(page.url()).pathname;
@@ -1139,7 +1140,7 @@ test("IBAN aus der E-Rechnung ohne Kontakt-IBAN: gesperrt bis zur Bestätigung, 
   await waehleKategorie(page.getByRole("combobox", { name: "Kategorie Zeile 2", exact: true }), "software");
   // Auf dem Beleg bleiben: Ein anderer Test lässt einen Beleg offen, zu dem Haben sonst weiterspringt
   await page.getByLabel("Nach dem Buchen zum nächsten offenen Beleg").uncheck();
-  await page.getByRole("button", { name: "Bestätigen und buchen" }).click();
+  await page.locator(".page-head").getByRole("button", { name: "Buchen", exact: true }).click();
   await bestaetigen(page, "Buchen");
   await expect(page.getByText(/Gebucht .*festgeschrieben/)).toBeVisible();
   const belegUrl = page.url();
@@ -1191,7 +1192,7 @@ test("Sammelrechnung des Dienstleisters: an der Gebührenzeile als bester Treffe
   await pickTaxRate(page.getByRole("combobox", { name: /^Satz/ }), "0");
   // Gebühren minus Gutschriften unten: 7,44 + 9,89 + 8,19 + 93,77 − 1,50 − 1,22
   await page.getByLabel("Netto", { exact: true }).fill("116,57");
-  await page.locator(".doc-actions").getByRole("button", { name: "Bestätigen und buchen" }).click();
+  await page.locator(".page-head").getByRole("button", { name: "Buchen", exact: true }).click();
   await bestaetigen(page, "Buchen");
   await expect(page.locator(".page-head").getByText("Gebucht", { exact: true })).toBeVisible();
 
@@ -1264,6 +1265,10 @@ test("Sammelrechnung des Dienstleisters: an der Gebührenzeile als bester Treffe
   await go("/belege");
   const zeile = page.locator("a.table-row.document-cols", { hasText: `ETSY-${year}-10` });
   await expect(zeile.locator(".status-label")).toHaveText("Bezahlt");
+});
+
+test("Datei zum Abrufstichtag: Ausnahme gilt nur für die gewählte Datei und das gewählte Konto (#1988)", async () => {
+  await pruefeDateiZumAbrufstichtag(page, databaseUrlFuer(DURCHLAUF));
 });
 
 test("Unbekannte Bank-CSV: Spalten zuordnen, importieren, der nächste Export geht ohne Rückfrage durch (#1275)", async () => {
@@ -1407,6 +1412,94 @@ test("Wiederzuordnung: je Teil die aufgehobene Zuordnung wählen (#1454)", async
       join journal_entries j on j.source_id = a.id and j.source_type = 'allocation'
       where a.transaction_id = ${id} order by a.date`;
     expect(zeilen).toEqual(aufhebungen.map((datum) => ({ wirksam: datum, aufhebung: datum, journal: datum })));
+  } finally {
+    await sql.end();
+  }
+});
+
+test("Direkt buchen: Mahngebühren an Lieferanten (gezahlt) sind Aufwand ohne Vorsteuer (#610)", async () => {
+  const buchungstag = dkb(day(-20));
+  const zweck = "Mahngebühr zur Rechnung des Lieferanten";
+  const csv = [
+    '"Girokonto";"DE45 1203 0000 1234 5678 90"',
+    '""',
+    '"Buchungsdatum";"Wertstellung";"Status";"Zahlungspflichtige*r";"Zahlungsempfänger*in";"Verwendungszweck";"Umsatztyp";"IBAN";"Betrag (€)";"Gläubiger-ID";"Mandatsreferenz";"Kundenreferenz"',
+    [buchungstag, buchungstag, "Gebucht", "Mustermann IT", "Codewerk Lizenzen GmbH", zweck, "Ausgang", "", "-3,00", "", "", ""]
+      .map((wert) => `"${wert}"`)
+      .join(";"),
+  ].join("\n");
+  await go("/bank");
+  await page.getByLabel("Kontoauszugsdateien").setInputFiles({ name: "mahngebuehr-lieferant.csv", mimeType: "text/csv", buffer: Buffer.from(`\ufeff${csv}`) });
+  await expect(page.getByText(/mahngebuehr-lieferant\.csv: 1 neue Umsätze/)).toBeVisible();
+  const sql = postgres(databaseUrlFuer(DURCHLAUF), { max: 1 });
+  try {
+    const [umsatz] = await sql<{ id: string; bank_account_id: string }[]>`select id, bank_account_id from bank_transactions where purpose = ${zweck}`;
+    await go(`/bank?${new URLSearchParams({ filter: "alle", konto: umsatz!.bank_account_id, umsatz: umsatz!.id, suche: zweck })}`);
+    const panel = page.getByRole("complementary", { name: "Zuordnung" });
+    const direkt = panel.getByRole("button", { name: "Direkt buchen", exact: true });
+    if (await direkt.isVisible()) await direkt.click();
+    await panel.getByLabel("Buchen als").selectOption("mahngebuehrGezahlt");
+    await panel.getByRole("button", { name: "Buchen", exact: true }).click();
+    await expect(panel.getByRole("button", { name: "Aufheben", exact: true })).toHaveCount(1);
+    const zeilen = await sql<{ debit: number; credit: number; beschreibung: string }[]>`
+      select l.debit, l.credit, e.description as beschreibung from journal_lines l
+      join journal_entries e on e.id = l.entry_id join allocations a on a.id = e.source_id
+      where e.source_type = 'allocation' and a.transaction_id = ${umsatz!.id} and a.kind = 'mahngebuehrGezahlt' and l.account in ('4900', '6300')`;
+    expect(zeilen).toEqual([{ debit: 300, credit: 0, beschreibung: "Codewerk Lizenzen GmbH · Mahngebühren (gezahlt)" }]);
+  } finally {
+    await sql.end();
+  }
+});
+
+test("Direkt buchen auf ein eigenes Aufwandskonto: die Auswahl nennt Nummer und Name, gebucht wird darauf (#270)", async () => {
+  const sql = postgres(databaseUrlFuer(DURCHLAUF), { max: 1 });
+  try {
+    const [{ kontenrahmen }] = await sql<{ kontenrahmen: string }[]>`select kontenrahmen from company`;
+    // 4950 ist im SKR03 das Systemkonto für Rechts- und Beratungskosten; 4985 ist frei
+    const nummer = kontenrahmen === "SKR03" ? "4985" : "6985";
+    // Das Anlegen eigener Konten ist in belege-steuern-belege.spec.ts im Browser geprüft; hier zählt der Bankdialog
+    await sql`delete from own_accounts where account = ${nummer}`;
+    await sql`insert into own_accounts (kontenrahmen, account, name, parent_category, created_by)
+      values (${kontenrahmen}, ${nummer}, 'Werkstattbedarf', 'telefon', 'e2e')`;
+
+    const zeile = (empfaenger: string, zweck: string, betrag: string) =>
+      [dkb(day(0)), dkb(day(0)), "Gebucht", empfaenger, empfaenger, zweck]
+        .concat(["Ausgang", "", betrag, "", "", ""])
+        .map((v) => `"${v}"`)
+        .join(";");
+    const csv =
+      "\ufeff" +
+      `"Girokonto";"DE45 1203 0000 1234 5678 90"\n""\n` +
+      `"Buchungsdatum";"Wertstellung";"Status";"Zahlungspflichtige*r";"Zahlungsempfänger*in";"Verwendungszweck";"Umsatztyp";"IBAN";"Betrag (€)";"Gläubiger-ID";"Mandatsreferenz";"Kundenreferenz"\n` +
+      `${zeile("Werkzeug Weber", "Ersatzteil Werkstatt", "-12,40")}\n`;
+    await go("/bank");
+    await page
+      .locator('input[type=file][aria-label="Kontoauszugsdateien"]')
+      .setInputFiles([{ name: "eigenes-konto.csv", mimeType: "text/csv", buffer: Buffer.from(csv) }]);
+    // Im CI-Durchlauf steht die Liste auf einem anderen Konto als dem, in das der Import ging;
+    // die Meldung nennt das Girokonto, also dort nachsehen.
+    await page
+      .getByRole("link", { name: /^Girokonto/ })
+      .first()
+      .click();
+    await page.waitForLoadState("networkidle");
+    const umsatz = page.getByRole("link", { name: /Werkzeug Weber/ }).first();
+    await expect(umsatz).toBeVisible({ timeout: 30_000 });
+    await umsatz.click();
+    await page.waitForLoadState("networkidle");
+
+    const panel = page.getByRole("complementary", { name: "Zuordnung" });
+    await expect(panel.getByRole("heading", { name: "Werkzeug Weber" })).toBeVisible();
+    if (await panel.getByRole("button", { name: "Direkt buchen" }).isVisible()) await panel.getByRole("button", { name: "Direkt buchen" }).click();
+    await panel.getByLabel("Buchen als").selectOption("kategorie");
+    await waehleKategorie(panel.getByRole("combobox", { name: "Kategorie", exact: true }), "telefon");
+    // Leer heißt das Konto der Kategorie; gewählt trägt die Aufwandszeile die eigene Nummer
+    await expect(panel.getByLabel("Eigenes Konto")).toHaveValue("");
+    await panel.getByLabel("Eigenes Konto").selectOption({ label: `${nummer} Werkstattbedarf` });
+    await panel.getByRole("button", { name: "Buchen", exact: true }).click();
+    await page.waitForLoadState("networkidle");
+    // Die Zuordnung nennt das gebuchte Konto, nicht nur die Kategorie
+    await expect(panel.getByText(new RegExp(`Direkt: ${nummer} · Werkstattbedarf`))).toBeVisible();
   } finally {
     await sql.end();
   }

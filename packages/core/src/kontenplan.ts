@@ -85,6 +85,18 @@ export const ACCOUNTS = {
     saldenvortrag: "9000",
     /** Bezahlte Mahngebühren, Pauschalen und Verzugszinsen: kein Entgelt für eine Leistung, deshalb ohne Umsatzsteuer */
     mahnerloes: "2650",
+    /**
+     * Gezahlte Mahngebühren und Verzugskosten an Lieferanten (Aufwand, ohne Vorsteuer, kein Entgelt für eine Leistung):
+     * DATEV SKR03 4900 „Sonstige betriebliche Aufwendungen“, wie die Kategorie „sonstiges“ (EXPENSE_CATEGORIES); in der EÜR
+     * unter „Sonstiger Aufwand“, den übrigen Betriebsausgaben (Anleitung zur Anlage EÜR 2025)
+     */
+    mahngebuehrGezahlt: "4900",
+    /**
+     * Gezahlte Verzugszinsen an Lieferanten: DATEV SKR03 2110 „Zinsaufwendungen für kurzfristige Verbindlichkeiten“, wie
+     * die Zinsen eines kurzfristigen Darlehens (darlehen.ts); in der EÜR „Übrige Schuldzinsen“, Zeile 56 (§ 4 Abs. 4a EStG,
+     * Anleitung zur Anlage EÜR 2025)
+     */
+    verzugszinsGezahlt: "2110",
     /** Zinsen auf Guthaben eines betrieblichen Kontos (DATEV SKR03 2650 „Sonstige Zinsen und ähnliche Erträge“) */
     zinsertraege: "2650",
     /**
@@ -150,6 +162,10 @@ export const ACCOUNTS = {
     nebenkostenGeldverkehr: "6855",
     saldenvortrag: "9000",
     mahnerloes: "7100",
+    /** Wie SKR03 4900; DATEV SKR04 6300 „Sonstige betriebliche Aufwendungen“ */
+    mahngebuehrGezahlt: "6300",
+    /** Wie SKR03 2110; DATEV SKR04 7310 „Zinsaufwendungen für kurzfristige Verbindlichkeiten“ */
+    verzugszinsGezahlt: "7310",
     zinsertraege: "7100",
     /** Wie SKR03 2742; DATEV-Kontenrahmen 2026, SKR04 4970 „Versicherungsentschädigungen und Schadenersatzleistungen“ (S. 18) */
     schadenersatz: "4970",
@@ -213,6 +229,12 @@ export const EXPENSE_CATEGORIES = {
   reparatur: { label: "Reparatur und Instandhaltung (Ausstattung, ohne EDV und Kfz)", SKR03: "4805", SKR04: "6470", nicht: [] },
   // DATEV „Miete (unbewegliche Wirtschaftsgüter)“: Geschäftsräume und betrieblich genutzte Grundstücke (#312)
   miete: { label: "Miete für Geschäftsräume", SKR03: "4210", SKR04: "6310", nicht: [] },
+  // Miete und Leasing beweglicher Wirtschaftsgüter ohne Fahrzeuge (#2363), getrennt wie im DATEV-Kontenrahmen 2026 (G K):
+  // „Mieten für Einrichtungen (bewegliche Wirtschaftsgüter)“ und „Mietleasing bewegliche Wirtschaftsgüter für Betriebs- und
+  // Geschäftsausstattung“. Die E-Bilanz trennt sie ebenso (leaseMoveable, leasingAll.moveable); Anlage EÜR und Hinzurechnung
+  // nach § 8 Nr. 1 d GewStG nicht (Kz 222, ein Fünftel, koerperschaft.ts)
+  geraeteMiete: { label: "Miete für Geräte und Ausstattung (ohne Kfz)", SKR03: "4960", SKR04: "6835", nicht: [] },
+  geraeteLeasing: { label: "Leasing für Geräte und Ausstattung (ohne Kfz)", SKR03: "4965", SKR04: "6840", nicht: [] },
   hardware: { label: "Hardware (GWG bis 800 € netto)", SKR03: "0480", SKR04: "0670", nicht: ["direkt", "eigenesKonto"] },
   telefon: { label: "Telefon", SKR03: "4920", SKR04: "6805", nicht: [] },
   internet: { label: "Internet", SKR03: "4925", SKR04: "6810", nicht: [] },

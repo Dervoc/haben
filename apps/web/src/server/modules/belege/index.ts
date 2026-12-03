@@ -15,6 +15,7 @@ export {
   deleteDocument,
   DocumentError,
   documentFileProblem,
+  extractedAt,
   documentInputSchema,
   getDocument,
   inputTaxForPeriod,
@@ -96,3 +97,4 @@ export {
   runDueDauerbelege,
 } from "./dauerbelege-lauf.ts";
 export { runDueTextebene } from "./textebene.ts";
+export { vorschaubild } from "./vorschaubild.ts";
