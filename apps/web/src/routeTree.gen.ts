@@ -41,6 +41,7 @@ import { Route as ApiMetricsRouteImport } from './routes/api/metrics'
 import { Route as EinladungTokenRouteImport } from './routes/einladung.$token'
 import { Route as OauthAutorisierenRouteImport } from './routes/oauth/autorisieren'
 import { Route as PasswortNeuTokenRouteImport } from './routes/passwort-neu.$token'
+import { Route as SsoErneuernRouteImport } from './routes/sso/erneuern'
 import { Route as DotwellKnownOauthProtectedResourceSplatRouteImport } from './routes/[.]well-known/oauth-protected-resource.$'
 import { Route as AppAbschlussIndexRouteImport } from './routes/_app/abschluss/index'
 import { Route as AppAbschlussJahrRouteImport } from './routes/_app/abschluss/$jahr'
@@ -93,6 +94,7 @@ import { Route as ApiEinstellungenExportRouteImport } from './routes/api/einstel
 import { Route as ApiEtsyCallbackRouteImport } from './routes/api/etsy/callback'
 import { Route as ApiExportJahrRouteImport } from './routes/api/export/$jahr'
 import { Route as ApiFristenKalenderRouteImport } from './routes/api/fristen/kalender'
+import { Route as ApiGesellschafterbeschlussIdRouteImport } from './routes/api/gesellschafterbeschluss/$id'
 import { Route as ApiHinterlegungJahrRouteImport } from './routes/api/hinterlegung/$jahr'
 import { Route as ApiKasseJahrRouteImport } from './routes/api/kasse/$jahr'
 import { Route as ApiKontenJahrRouteImport } from './routes/api/konten/$jahr'
@@ -297,6 +299,11 @@ const OauthAutorisierenRoute = OauthAutorisierenRouteImport.update({
 const PasswortNeuTokenRoute = PasswortNeuTokenRouteImport.update({
   id: '/passwort-neu/$token',
   path: '/passwort-neu/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SsoErneuernRoute = SsoErneuernRouteImport.update({
+  id: '/sso/erneuern',
+  path: '/sso/erneuern',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DotwellKnownOauthProtectedResourceSplatRoute =
@@ -563,6 +570,12 @@ const ApiFristenKalenderRoute = ApiFristenKalenderRouteImport.update({
   path: '/api/fristen/kalender',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiGesellschafterbeschlussIdRoute =
+  ApiGesellschafterbeschlussIdRouteImport.update({
+    id: '/api/gesellschafterbeschluss/$id',
+    path: '/api/gesellschafterbeschluss/$id',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiHinterlegungJahrRoute = ApiHinterlegungJahrRouteImport.update({
   id: '/api/hinterlegung/$jahr',
   path: '/api/hinterlegung/$jahr',
@@ -831,6 +844,7 @@ export interface FileRoutesByFullPath {
   '/einladung/$token': typeof EinladungTokenRoute
   '/oauth/autorisieren': typeof OauthAutorisierenRoute
   '/passwort-neu/$token': typeof PasswortNeuTokenRoute
+  '/sso/erneuern': typeof SsoErneuernRoute
   '/.well-known/oauth-protected-resource/$': typeof DotwellKnownOauthProtectedResourceSplatRoute
   '/abschluss/$jahr': typeof AppAbschlussJahrRoute
   '/angebote/$id': typeof AppAngeboteIdRoute
@@ -868,6 +882,7 @@ export interface FileRoutesByFullPath {
   '/api/etsy/callback': typeof ApiEtsyCallbackRoute
   '/api/export/$jahr': typeof ApiExportJahrRoute
   '/api/fristen/kalender': typeof ApiFristenKalenderRoute
+  '/api/gesellschafterbeschluss/$id': typeof ApiGesellschafterbeschlussIdRoute
   '/api/hinterlegung/$jahr': typeof ApiHinterlegungJahrRoute
   '/api/kasse/$jahr': typeof ApiKasseJahrRoute
   '/api/konten/$jahr': typeof ApiKontenJahrRoute
@@ -959,6 +974,7 @@ export interface FileRoutesByTo {
   '/einladung/$token': typeof EinladungTokenRoute
   '/oauth/autorisieren': typeof OauthAutorisierenRoute
   '/passwort-neu/$token': typeof PasswortNeuTokenRoute
+  '/sso/erneuern': typeof SsoErneuernRoute
   '/': typeof AppIndexRoute
   '/.well-known/oauth-protected-resource/$': typeof DotwellKnownOauthProtectedResourceSplatRoute
   '/abschluss/$jahr': typeof AppAbschlussJahrRoute
@@ -997,6 +1013,7 @@ export interface FileRoutesByTo {
   '/api/etsy/callback': typeof ApiEtsyCallbackRoute
   '/api/export/$jahr': typeof ApiExportJahrRoute
   '/api/fristen/kalender': typeof ApiFristenKalenderRoute
+  '/api/gesellschafterbeschluss/$id': typeof ApiGesellschafterbeschlussIdRoute
   '/api/hinterlegung/$jahr': typeof ApiHinterlegungJahrRoute
   '/api/kasse/$jahr': typeof ApiKasseJahrRoute
   '/api/konten/$jahr': typeof ApiKontenJahrRoute
@@ -1090,6 +1107,7 @@ export interface FileRoutesById {
   '/einladung/$token': typeof EinladungTokenRoute
   '/oauth/autorisieren': typeof OauthAutorisierenRoute
   '/passwort-neu/$token': typeof PasswortNeuTokenRoute
+  '/sso/erneuern': typeof SsoErneuernRoute
   '/_app/': typeof AppIndexRoute
   '/.well-known/oauth-protected-resource/$': typeof DotwellKnownOauthProtectedResourceSplatRoute
   '/_app/abschluss/$jahr': typeof AppAbschlussJahrRoute
@@ -1128,6 +1146,7 @@ export interface FileRoutesById {
   '/api/etsy/callback': typeof ApiEtsyCallbackRoute
   '/api/export/$jahr': typeof ApiExportJahrRoute
   '/api/fristen/kalender': typeof ApiFristenKalenderRoute
+  '/api/gesellschafterbeschluss/$id': typeof ApiGesellschafterbeschlussIdRoute
   '/api/hinterlegung/$jahr': typeof ApiHinterlegungJahrRoute
   '/api/kasse/$jahr': typeof ApiKasseJahrRoute
   '/api/konten/$jahr': typeof ApiKontenJahrRoute
@@ -1222,6 +1241,7 @@ export interface FileRouteTypes {
     | '/einladung/$token'
     | '/oauth/autorisieren'
     | '/passwort-neu/$token'
+    | '/sso/erneuern'
     | '/.well-known/oauth-protected-resource/$'
     | '/abschluss/$jahr'
     | '/angebote/$id'
@@ -1259,6 +1279,7 @@ export interface FileRouteTypes {
     | '/api/etsy/callback'
     | '/api/export/$jahr'
     | '/api/fristen/kalender'
+    | '/api/gesellschafterbeschluss/$id'
     | '/api/hinterlegung/$jahr'
     | '/api/kasse/$jahr'
     | '/api/konten/$jahr'
@@ -1350,6 +1371,7 @@ export interface FileRouteTypes {
     | '/einladung/$token'
     | '/oauth/autorisieren'
     | '/passwort-neu/$token'
+    | '/sso/erneuern'
     | '/'
     | '/.well-known/oauth-protected-resource/$'
     | '/abschluss/$jahr'
@@ -1388,6 +1410,7 @@ export interface FileRouteTypes {
     | '/api/etsy/callback'
     | '/api/export/$jahr'
     | '/api/fristen/kalender'
+    | '/api/gesellschafterbeschluss/$id'
     | '/api/hinterlegung/$jahr'
     | '/api/kasse/$jahr'
     | '/api/konten/$jahr'
@@ -1480,6 +1503,7 @@ export interface FileRouteTypes {
     | '/einladung/$token'
     | '/oauth/autorisieren'
     | '/passwort-neu/$token'
+    | '/sso/erneuern'
     | '/_app/'
     | '/.well-known/oauth-protected-resource/$'
     | '/_app/abschluss/$jahr'
@@ -1518,6 +1542,7 @@ export interface FileRouteTypes {
     | '/api/etsy/callback'
     | '/api/export/$jahr'
     | '/api/fristen/kalender'
+    | '/api/gesellschafterbeschluss/$id'
     | '/api/hinterlegung/$jahr'
     | '/api/kasse/$jahr'
     | '/api/konten/$jahr'
@@ -1595,6 +1620,7 @@ export interface RootRouteChildren {
   EinladungTokenRoute: typeof EinladungTokenRoute
   OauthAutorisierenRoute: typeof OauthAutorisierenRoute
   PasswortNeuTokenRoute: typeof PasswortNeuTokenRoute
+  SsoErneuernRoute: typeof SsoErneuernRoute
   ApiAltbelegIdRoute: typeof ApiAltbelegIdRoute
   ApiAngebotIdRoute: typeof ApiAngebotIdRoute
   ApiAngebotsanhangIdRoute: typeof ApiAngebotsanhangIdRoute
@@ -1610,6 +1636,7 @@ export interface RootRouteChildren {
   ApiEtsyCallbackRoute: typeof ApiEtsyCallbackRoute
   ApiExportJahrRoute: typeof ApiExportJahrRoute
   ApiFristenKalenderRoute: typeof ApiFristenKalenderRoute
+  ApiGesellschafterbeschlussIdRoute: typeof ApiGesellschafterbeschlussIdRoute
   ApiHinterlegungJahrRoute: typeof ApiHinterlegungJahrRoute
   ApiKasseJahrRoute: typeof ApiKasseJahrRoute
   ApiKontenJahrRoute: typeof ApiKontenJahrRoute
@@ -1866,6 +1893,13 @@ declare module '@tanstack/react-router' {
       path: '/passwort-neu/$token'
       fullPath: '/passwort-neu/$token'
       preLoaderRoute: typeof PasswortNeuTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sso/erneuern': {
+      id: '/sso/erneuern'
+      path: '/sso/erneuern'
+      fullPath: '/sso/erneuern'
+      preLoaderRoute: typeof SsoErneuernRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/.well-known/oauth-protected-resource/$': {
@@ -2230,6 +2264,13 @@ declare module '@tanstack/react-router' {
       path: '/api/fristen/kalender'
       fullPath: '/api/fristen/kalender'
       preLoaderRoute: typeof ApiFristenKalenderRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/gesellschafterbeschluss/$id': {
+      id: '/api/gesellschafterbeschluss/$id'
+      path: '/api/gesellschafterbeschluss/$id'
+      fullPath: '/api/gesellschafterbeschluss/$id'
+      preLoaderRoute: typeof ApiGesellschafterbeschlussIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/hinterlegung/$jahr': {
@@ -2719,6 +2760,7 @@ const rootRouteChildren: RootRouteChildren = {
   EinladungTokenRoute: EinladungTokenRoute,
   OauthAutorisierenRoute: OauthAutorisierenRoute,
   PasswortNeuTokenRoute: PasswortNeuTokenRoute,
+  SsoErneuernRoute: SsoErneuernRoute,
   ApiAltbelegIdRoute: ApiAltbelegIdRoute,
   ApiAngebotIdRoute: ApiAngebotIdRoute,
   ApiAngebotsanhangIdRoute: ApiAngebotsanhangIdRoute,
@@ -2734,6 +2776,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiEtsyCallbackRoute: ApiEtsyCallbackRoute,
   ApiExportJahrRoute: ApiExportJahrRoute,
   ApiFristenKalenderRoute: ApiFristenKalenderRoute,
+  ApiGesellschafterbeschlussIdRoute: ApiGesellschafterbeschlussIdRoute,
   ApiHinterlegungJahrRoute: ApiHinterlegungJahrRoute,
   ApiKasseJahrRoute: ApiKasseJahrRoute,
   ApiKontenJahrRoute: ApiKontenJahrRoute,
