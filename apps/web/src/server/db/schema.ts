@@ -25,7 +25,7 @@ import {
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
-import type { Buyer, DeliveryAddress, Seller } from "@haben/dokumente";
+import type { Buyer, DeliveryAddress, NumberedConfirmationDocument, Seller } from "@haben/dokumente";
 import type { BankCsvMapping, ImportMovement, ParsedTransaction, WebOmittedCounts } from "@haben/import";
 import type { LetterheadDesign, OutgoingTaxDetails } from "@haben/core";
 import {
@@ -54,6 +54,7 @@ import {
   type AssetMethod,
   type CarPrivateUse,
   type AssetWithdrawal,
+  type MailNamedTemplate,
   type MailTemplates,
   type SkontoStufe,
   type TaxShare,
@@ -949,6 +950,8 @@ export const mailSettings = pgTable(
      * gilt die allgemeine der Gruppe, sonst der Standardtext (MAIL_TEMPLATE_KINDS in @haben/core)
      */
     templates: jsonb("templates").$type<MailTemplates>().notNull().default({}),
+    /** Weitere Vorlagen mit eigenem Namen je Art und Sprache, zur Wahl beim Versand (#2501, mailTemplateChoices in @haben/core) */
+    namedTemplates: jsonb("named_templates").$type<MailNamedTemplate[]>().notNull().default([]),
     /** Kopf der Kette im Audit-Log wöchentlich an reminder_to, damit er außerhalb des Servers liegt */
     pruefwertMail: boolean("pruefwert_mail").notNull().default(true),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -1053,6 +1056,12 @@ export const inboxOutgoing = pgTable("inbox_outgoing", {
   /** Die daraus übernommene Rechnung */
   invoiceId: uuid("invoice_id").references(() => invoices.id),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  /** Woher die Datei kam (#297): Abruf des Postfachs oder REST-API; bei der API steht in sender der Name des Tokens */
+  herkunft: text("herkunft", { enum: ["email", "api"] })
+    .notNull()
+    .default("email"),
+  /** Angaben, die das Fremdsystem über die API mitgeschickt hat; sie füllen das Formular vor, gebucht wird erst nach der Prüfung */
+  angaben: jsonb("angaben").$type<Record<string, unknown>>(),
 });
 
 /** Gesendete E-Mails; Fristen-Erinnerungen merken sich, welche Frist zu welcher Stufe schon erinnert wurde */
@@ -1263,6 +1272,11 @@ export const contacts = pgTable(
     defaultFormat: invoiceFormatEnum("default_format"),
     /** Skonto für Rechnungen an diesen Kunden; null = Vorgabe aus den Firmendaten, leer = kein Skonto */
     skonto: jsonb("skonto").$type<SkontoStufe[]>(),
+    /**
+     * Gespeicherte Lieferanschriften (#913), höchstens eine als Vorgabe für neue Rechnungen und Angebote. Der Beleg
+     * speichert eine Kopie (`delivery_address`), spätere Änderungen hier berühren ihn nicht.
+     */
+    lieferanschriften: jsonb("lieferanschriften").$type<(DeliveryAddress & { vorgabe: boolean })[]>().notNull().default([]),
     /** Sprache von Rechnungen und Angeboten an diesen Kontakt */
     language: text("language", { enum: ["de", "en"] })
       .notNull()
@@ -1985,6 +1999,34 @@ export const quotes = pgTable(
   ],
 );
 
+/**
+ * Festgeschriebene Auftragsbestätigung (#1572): eigene Nummer je Belegjahr, das PDF und der Stand der Daten, aus dem es
+ * erzeugt wurde. Nur anhängbar; externe Referenz für Wiederholungen aus der REST-API.
+ */
+export const orderConfirmations = pgTable(
+  "order_confirmations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    number: text("number").notNull().unique(),
+    numberYear: smallint("number_year").notNull(),
+    numberCounter: integer("number_counter").notNull(),
+    issueDate: date("issue_date", { mode: "string" }).notNull(),
+    contactId: uuid("contact_id").references(() => contacts.id),
+    quoteId: uuid("quote_id").references(() => quotes.id),
+    externalSource: text("external_source"),
+    externalId: text("external_id"),
+    document: jsonb("document").$type<NumberedConfirmationDocument>().notNull(),
+    pdf: bytea("pdf").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("order_confirmations_number_counter").on(t.numberYear, t.numberCounter),
+    uniqueIndex("order_confirmations_external_ref").on(t.externalSource, t.externalId),
+    check("order_confirmations_external_ref_pair", sql`(${t.externalSource} is null) = (${t.externalId} is null)`),
+    check("order_confirmations_number_year", sql`${t.numberYear} = extract(year from ${t.issueDate}) and ${t.numberCounter} > 0`),
+  ],
+);
+
 export const quoteLines = pgTable(
   "quote_lines",
   {
@@ -2606,7 +2648,7 @@ export const documents = pgTable(
      */
     averageTaxRateApplies: boolean("average_tax_rate_applies").notNull().default(false),
     /**
-     * § 13b (eu, drittland) oder innergemeinschaftlicher Erwerb (ig_erwerb, § 1a UStG): Die Steuer schuldest du selbst.
+     * § 13b (eu, drittland, bau) oder innergemeinschaftlicher Erwerb (ig_erwerb, § 1a UStG): Die Steuer schuldest du selbst.
      * Die Beträge tragen die selbst berechnete Steuer, gezahlt wird nur netto (gross = net).
      */
     reverseCharge: text("reverse_charge", { enum: SELF_ASSESSED_TAX_KEYS }),
@@ -2822,6 +2864,12 @@ export const bankAccounts = pgTable(
     /** Nur Amazon: Marktplatz der Abrechnung (marketplace-name, z. B. „Amazon.de“); Pflicht beim Anlegen, nur solange das Konto keine Umsätze hat änderbar */
     marketplace: text("marketplace"),
     ledgerIndex: smallint("ledger_index").unique(),
+    /**
+     * Eigenes Bank-Sachkonto (#1853): Abstand zur Bank, 1 bis 88, also SKR03 1201–1288 bzw. SKR04 1801–1888; leer bucht auf
+     * die Bank 1200 bzw. 1800. Ein Zahlungsdienstleister hat entweder dies oder das Verrechnungskonto (ledgerIndex). Fest,
+     * sobald ein Umsatz des Kontos zugeordnet ist oder es einen Anfangsbestand hat (Trigger bank_accounts_geldkonto_fest).
+     */
+    bankLedgerIndex: smallint("bank_ledger_index").unique(),
     /** Gehört nicht zu dieser Firma (#462): ausgeblendet, kein Abruf, kein Import; nur solange kein Umsatz zugeordnet oder verrechnet ist */
     excludedAt: timestamp("excluded_at", { withTimezone: true }),
     /** Spaltenzuordnung für die CSV einer Bank, die Haben nicht kennt (#1275); gilt für Dateien mit genau dieser Kopfzeile */
@@ -2830,12 +2878,15 @@ export const bankAccounts = pgTable(
   },
   (t) => [
     check("bank_accounts_purpose", sql`${t.purpose} in ('geschaeft', 'steuer', 'ruecklage', 'privat', 'zahlungsdienstleister')`),
-    // Zahlungsdienstleister: Anbieter und Verrechnungskonto, keine IBAN; alle anderen: IBAN, kein Anbieter
+    // Zahlungsdienstleister: Anbieter, keine IBAN, Verrechnungskonto oder Bank-Sachkonto; alle anderen: IBAN, kein Anbieter
     check(
       "bank_accounts_provider",
-      sql`(${t.purpose} = 'zahlungsdienstleister' and ${t.provider} is not null and ${t.ledgerIndex} between 1 and 9 and ${t.iban} is null)
+      sql`(${t.purpose} = 'zahlungsdienstleister' and ${t.provider} is not null and ${t.iban} is null
+        and ((${t.ledgerIndex} between 1 and 9 and ${t.bankLedgerIndex} is null) or (${t.ledgerIndex} is null and ${t.bankLedgerIndex} is not null)))
       or (${t.purpose} <> 'zahlungsdienstleister' and ${t.provider} is null and ${t.ledgerIndex} is null and ${t.iban} is not null)`,
     ),
+    // Ein privates Konto bucht auf die Privatkonten, nie auf ein Bank-Sachkonto
+    check("bank_accounts_bank_ledger", sql`${t.bankLedgerIndex} is null or (${t.bankLedgerIndex} between 1 and 88 and ${t.purpose} <> 'privat')`),
   ],
 );
 
@@ -5563,6 +5614,17 @@ export const etsyConnections = pgTable(
  * über die API ermittelt und Kennung der Quellenbindung. Eigenheiten des Anbieters (PayPal: Sandbox, Zeitzone) stehen in
  * `config`, geprüft vom Adapter. Wird eine Verbindung entfernt, verschwindet die Zeile mit dem Abrufstand.
  */
+/** Kurzlebige OAuth-Anmeldung, an den Inhaber gebunden. Zugang und Token liegen ausschließlich im Chiffrat. */
+export const pspOAuth = pgTable("psp_oauth", {
+  id: text("id").primaryKey(),
+  actor: text("actor").notNull(),
+  provider: text("provider").notNull(),
+  phase: text("phase").notNull(),
+  ciphertext: bytea("ciphertext").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const pspConnections = pgTable(
   "psp_connections",
   {
@@ -5604,7 +5666,7 @@ export const pspConnections = pgTable(
 
 /**
  * Angaben zum Betrieb für die Verfahrensdokumentation (#860), genau eine Zeile (id = 1): was Haben nicht wissen kann.
- * Felder und Längen aus dem gemeinsamen Schema in @firsttris/gobd-kern/verfahrensdoku; Firma, Rechtsform und Anschrift
+ * Felder und Längen aus dem gemeinsamen Schema in @speicherstadt/gobd-kern/verfahrensdoku; Firma, Rechtsform und Anschrift
  * kommen aus den Firmendaten. Jede Änderung steht im Audit-Log (Rz. 154: nachvollziehbare Änderungshistorie).
  */
 export const procedureDetails = pgTable(

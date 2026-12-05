@@ -49,6 +49,7 @@ export {
   setArchiveSearch,
   setLiquiditaetLohn,
   setMindestbestand,
+  setTageskurs,
   versteuerungForYear,
   type Company,
   type CompanyInput,
@@ -199,6 +200,12 @@ export {
   type ContactPerson,
   type ContactPersonInput,
 } from "./contact-persons.ts";
+export {
+  deliveryAddressSchema,
+  lieferanschriftenSchema,
+  setLieferanschriften,
+  type Lieferanschrift,
+} from "./lieferanschriften.ts";
 export { saveTaxpayer, taxpayerSchema } from "./taxpayer.ts";
 export {
   createTextBlock,

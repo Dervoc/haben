@@ -184,6 +184,7 @@ export const FELDER = {
       "unsereLieferantennummer",
       "defaultFormat",
       "skonto",
+      "lieferanschriften",
       "language",
       // Herkunft aus einem Umzug: Holt die neue Instanz das Archiv aus demselben Programm, findet sie den Kontakt wieder
       "lexofficeId",
@@ -212,7 +213,7 @@ export const FELDER = {
   }),
   mailSettings: felder(
     schema.mailSettings,
-    ["fromAddress", "fromName", "replyTo", "reminderTo", "remindersEnabled", "reminderDays", "templates", "pruefwertMail"],
+    ["fromAddress", "fromName", "replyTo", "reminderTo", "remindersEnabled", "reminderDays", "templates", "namedTemplates", "pruefwertMail"],
     {
       id: EINE_ZEILE,
       transport: "Zugang zum Versand, in der neuen Instanz neu einrichten",

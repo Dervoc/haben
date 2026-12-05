@@ -10,7 +10,7 @@ import {
   type TaxTreatment,
   type UnitLabel,
 } from "@haben/core";
-import type { InvoiceKind } from "./types.ts";
+import type { InvoiceKind, InvoiceVariant } from "./types.ts";
 
 /** Sprache der Belege für den Kunden; XML und Buchhaltung bleiben unverändert */
 export type Language = "de" | "en";
@@ -46,6 +46,7 @@ export const TEXTS = {
     titles: { rechnung: "Rechnung", storno: "Stornorechnung", korrektur: "Rechnungskorrektur", angebot: "Angebot" } as Record<InvoiceKind | "angebot", string>,
     variants: { abschlag: "Abschlagsrechnung", schluss: "Schlussrechnung" },
     confirmation: "Auftragsbestätigung",
+    confirmationNumber: "Bestätigungsnummer",
     deliveryNote: "Lieferschein",
     /** Zeile im Empfängerblock: der Ansprechpartner des Kunden (#424) */
     attention: (name: string) => `z. Hd. ${name}`,
@@ -169,6 +170,7 @@ export const TEXTS = {
     >,
     variants: { abschlag: "Partial invoice", schluss: "Final invoice" },
     confirmation: "Order confirmation",
+    confirmationNumber: "Confirmation number",
     deliveryNote: "Delivery note",
     attention: (name: string) => `FAO ${name}`,
     date_: "Date",
@@ -291,6 +293,11 @@ export const TEXTS = {
 } as const;
 
 export type Texts = (typeof TEXTS)[Language];
+
+/** Belegart einer Rechnung wie im Kopf des PDFs: Abschlags- und Schlussrechnung vor der Art */
+export function invoiceKindTitle(t: Pick<Texts, "titles" | "variants">, doc: { kind: InvoiceKind; variant?: InvoiceVariant | null }): string {
+  return doc.kind === "rechnung" && doc.variant ? t.variants[doc.variant] : t.titles[doc.kind];
+}
 
 /**
  * Texte einer Sprache; mit einer Fremdwährung formatiert money Beträge in dieser Währung („1.234,56 USD“),

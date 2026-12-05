@@ -2,7 +2,7 @@ import { decodePDFRawStream, PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStre
 import { describe, expect, it } from "vitest";
 import { sampleDocument } from "./samples.ts";
 import { buildEInvoice } from "./xml.ts";
-import { embedFacturX, extractFacturXXml } from "@firsttris/erechnung/zugferd";
+import { embedFacturX, extractFacturXXml } from "@speicherstadt/erechnung/zugferd";
 
 async function load(pdf: Uint8Array) {
   return PDFDocument.load(pdf, { updateMetadata: false });
@@ -22,6 +22,13 @@ describe("ZUGFeRD-PDF", () => {
     const a = await buildEInvoice(sampleDocument());
     const b = await buildEInvoice(sampleDocument());
     expect(Buffer.from(a.pdf).equals(Buffer.from(b.pdf))).toBe(true);
+  });
+
+  it("fordert den Dokumenttitel im Fenster des PDF-Viewers an", async () => {
+    const { pdf } = await buildEInvoice(sampleDocument());
+    const doc = await load(pdf);
+    expect(doc.getTitle()).toBe("Rechnung 2026-034");
+    expect(doc.catalog.getViewerPreferences()?.getDisplayDocTitle()).toBe(true);
   });
 
   it("hängt factur-x.xml als Alternative an und führt es im Katalog unter /AF", async () => {

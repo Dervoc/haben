@@ -883,9 +883,13 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
       expect(Object.keys(doc.paths).sort()).toEqual([
         "/angebote",
         "/angebote/{id}",
+        "/angebote/{id}/pdf",
         "/angebote/{id}/rechnung",
         "/artikel",
         "/artikel/{id}",
+        "/auftragsbestaetigungen",
+        "/auftragsbestaetigungen/{id}",
+        "/auftragsbestaetigungen/{id}/pdf",
         "/bankimporte",
         "/bankquellen",
         "/belege",
@@ -895,12 +899,15 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
         "/leistungen",
         "/leistungen/{id}",
         "/rechnungen",
+        "/rechnungen/extern",
+        "/rechnungen/extern/{id}",
         "/rechnungen/wiederkehrend",
         "/rechnungen/wiederkehrend/{id}",
         "/rechnungen/{id}",
         "/rechnungen/{id}/anhaenge",
         "/rechnungen/{id}/anhaenge/{anhangId}",
         "/rechnungen/{id}/festschreiben",
+        "/rechnungen/{id}/pdf",
       ]);
       expect(doc.paths["/rechnungen"]!.post!.security).toEqual([{ token: ["rechnungen:entwuerfe"] }]);
       expect(doc.paths["/rechnungen/wiederkehrend"]!.post!.security).toEqual([{ token: ["rechnungen:vorlagen-anlegen"] }]);
@@ -908,6 +915,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
       expect(doc.paths["/angebote"]!.get!.security).toEqual([{ token: ["angebote:lesen"] }]);
       expect(doc.paths["/bankimporte"]!.post!.security).toEqual([{ token: ["bank:importieren"] }]);
       expect(doc.paths["/rechnungen/{id}/festschreiben"]!.post!.security).toEqual([{ token: ["rechnungen:festschreiben"] }]);
+      expect(doc.paths["/rechnungen/extern"]!.post!.security).toEqual([{ token: ["rechnungen:extern"] }]);
     });
   });
 });

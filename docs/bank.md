@@ -132,7 +132,7 @@ Nennt die Datei eine IBAN (DKB, CAMT), legt Haben das Konto beim ersten Import a
 
 ### Name und Zweck
 
-**⋯ › Name und Zweck …** auf der Karte oder an der Zeile unter **Verbindungen** zeigt Zweck und IBAN des Kontos und ändert Name und Zweck, auch für Konten aus dem automatischen Abruf oder dem Dateiimport. Der Name ist nur Anzeige: Umsätze bleiben am Konto, und spätere Importe findet Haben weiter über die IBAN. Die Änderung steht im Änderungsprotokoll.
+**⋯ › Name und Zweck …** auf der Karte oder an der Zeile unter **Verbindungen** zeigt Zweck und IBAN des Kontos und ändert Name, Zweck und bis zur ersten Buchung das [Sachkonto](#sachkonto), auch für Konten aus dem automatischen Abruf oder dem Dateiimport. Der Name ist nur Anzeige: Umsätze bleiben am Konto, und spätere Importe findet Haben weiter über die IBAN. Die Änderung steht im Änderungsprotokoll.
 
 Viele Selbständige haben bei derselben Bank mehrere Konten, etwa ein Geschäftskonto und ein Steuerkonto, auf das sie die Umsatzsteuer zurücklegen und von dem das Finanzamt per Lastschrift einzieht. Der Zweck sagt Haben, wofür ein Konto dient:
 
@@ -145,7 +145,7 @@ Viele Selbständige haben bei derselben Bank mehrere Konten, etwa ein Geschäfts
 
 Auf einem Privatkonto bietet der Abgleich Kontoführung und Bankgebühren, Zinserträge, Privat, Spende und Geldtransit nicht an, schlägt sie nicht vor und lehnt sie ab. Gebühren und Zinsen eines privaten Kontos sind privat: kein Betriebsaufwand (§ 12 Nr. 1 EStG) und keine Betriebseinnahme (§ 20 EStG); „Privat“ und „Spende“ buchten privat gegen privat, und Geldtransit wäre Entnahme gegen Entnahme. Alle anderen Arten sind dort erlaubt und laufen über Entnahme und Einlage, in GmbH und UG über das Gesellschafter-Verrechnungskonto ([unten](#privates-konto-geschäftsvorfälle-gegen-entnahme-und-einlage)). Schon gebuchte Zuordnungen bleiben sichtbar und lassen sich aufheben.
 
-Jedes Konto hat einen Zweck. Außer auf einem privaten Konto bucht Haben auf das eine Bankkonto (1200 bzw. 1800); welche IBAN auf Rechnungen steht, bestimmen die Firmendaten oder ein [weiteres Zahlungskonto](rechnungen-zahlung.md#zahlungskonto).
+Jedes Konto hat einen Zweck. Welche IBAN auf Rechnungen steht, bestimmen die Firmendaten oder ein [weiteres Zahlungskonto](rechnungen-zahlung.md#zahlungskonto).
 
 N26-Exporte enthalten keine eigene IBAN. Dafür legst du das Konto vorher mit **Konto verbinden › Konto ohne Abruf anlegen** an (Name und IBAN) und importierst die Datei in dieses Konto ([So gehst du vor](#so-gehst-du-vor)).
 
@@ -160,6 +160,14 @@ Wählst du ein Konto aus und die Datei nennt eine andere IBAN, bricht der Import
 | Freigabe nötig | Die Bank wartet bei FinTS auf eine TAN oder Freigabe in der App. |
 | Konflikt | Der Abruf hat [Konflikte](#welche-umsätze-abgerufen-werden), die auf deine Entscheidung warten. |
 | Veraltet | Der letzte Import oder Abruf ist älter als sieben Tage. |
+
+### Sachkonto
+
+Ohne eigene Wahl bucht Haben alle Bankkonten außer den privaten auf die Bank (SKR03 1200, SKR04 1800). Führst du je Bankkonto ein eigenes Sachkonto, etwa wie deine Steuerberatung, wählst du im Feld **Sachkonto** beim Anlegen (**Konto ohne Abruf anlegen**) oder unter **Name und Zweck** eins der weiteren Bankkonten: SKR03 1201 bis 1288, SKR04 1801 bis 1888 (DATEV-Kontenrahmen [SKR03](https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf#page=6) und [SKR04](https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf#page=6): Bank, weitere Bankkonten; 1289 bzw. 1889 hält DATEV für eine eigene Funktion frei). Jedes gehört zu höchstens einem Konto; die Auswahl bietet nur freie an.
+
+Zahlungen, Gebühren, Geldtransit und der Abgleich mit dem Kontoauszug laufen dann über dieses Sachkonto. Kontenblatt, Journal, DATEV-Export und E-Bilanz zeigen es; sein Name ist „Bank“. Wechselt ein Einzelunternehmen den Kontenrahmen, wird aus 1201 die 1801.
+
+Ändern lässt sich das Sachkonto nur, solange kein Umsatz des Kontos zugeordnet ist und es keinen [Anfangsbestand](sevdesk-belege.md#anfangsbestand-der-bankkonten) aus einem Umzug hat, ob bestätigt oder festgelegt. Danach ist das Feld gesperrt; Haben bucht nichts um. Ein privates Konto hat kein Sachkonto, und ein gebuchtes Konto mit eigenem Sachkonto lässt sich nicht mehr auf den Zweck „Privatkonto“ stellen. Zahlungsdienstleister buchen auf ihr Verrechnungskonto oder ebenfalls auf ein Bank-Sachkonto ([Zahlungsdienstleister](bank-zahlungsdienstleister.md)).
 
 ### Privates Konto: Geschäftsvorfälle gegen Entnahme und Einlage
 
@@ -449,7 +457,7 @@ Greift keine der Regeln aus [Vorschläge ohne Rechnung](#vorschläge-ohne-rechnu
 So gelernt werden:
 
 - Kontoführung und Bankgebühren, Privat, Spenden, Mahngebühren und Verzugszinsen (vom Kunden und an Lieferanten) und Zinserträge;
-- [Einnahmen und Ausgaben auf eine Kategorie](#auf-eine-kategorie-buchen), jede Kategorie und jeder Steuersatz für sich: Hast du die Aufladungen beim Kiosk zweimal als Telefon gebucht, steht beim dritten Mal „Ausgabe: 4920 · Telefon“ (SKR03; in SKR04 „6805 · Telefon“) als Vorschlag da, und unter **Direkt buchen** sind Art und Kategorie schon gewählt. Zwei Zahlungen eines Privatkunden mit 7 % und eine mit 19 % ergeben „Einnahme: Erlöse 7 %“. Eine Kategorie, die am Tag des Umsatzes so nicht buchbar wäre, schlägt Haben nicht vor, etwa Erlöse mit 19 %, wenn du inzwischen Kleinunternehmer bist. Hattest du die Ausgabe auf ein [eigenes Aufwandskonto](buchhaltung.md#eigene-konten) gebucht, trägt der Vorschlag es mit, im Dialog wie bei **… bestätigen**; ist es inzwischen archiviert, bleibt der ganze Vorschlag weg, statt auf das Konto der Kategorie zurückzufallen. Dasselbe gilt für eine [Aufladung eines Guthabens](#aufladung-eines-guthabens): Sie wird mit ihrer Ausgabekategorie gelernt, die Karte nennt aber „Aufladung Guthaben“ und darunter die Felder mit der Kategorie; in GmbH und UG bietet Haben sie nicht an.
+- [Einnahmen und Ausgaben auf eine Kategorie](#auf-eine-kategorie-buchen), jede Kategorie und jeder Steuersatz für sich: Hast du die Aufladungen beim Kiosk zweimal als Telefon gebucht, steht beim dritten Mal „Ausgabe: Telefon (4920)“ (SKR03; in SKR04 „Telefon (6805)“) als Vorschlag da, und unter **Direkt buchen** sind Art und Kategorie schon gewählt. Zwei Zahlungen eines Privatkunden mit 7 % und eine mit 19 % ergeben „Einnahme: Erlöse 7 %“. Eine Kategorie, die am Tag des Umsatzes so nicht buchbar wäre, schlägt Haben nicht vor, etwa Erlöse mit 19 %, wenn du inzwischen Kleinunternehmer bist. Hattest du die Ausgabe auf ein [eigenes Aufwandskonto](buchhaltung.md#eigene-konten) gebucht, trägt der Vorschlag es mit, im Dialog wie bei **… bestätigen**; ist es inzwischen archiviert, bleibt der ganze Vorschlag weg, statt auf das Konto der Kategorie zurückzufallen. Dasselbe gilt für eine [Aufladung eines Guthabens](#aufladung-eines-guthabens): Sie wird mit ihrer Ausgabekategorie gelernt, die Karte nennt aber „Aufladung Guthaben“ und darunter die Felder mit der Kategorie; in GmbH und UG bietet Haben sie nicht an.
 
 Nie gelernt werden Geldtransit (dafür braucht es die Gegenbuchung), alles mit dem Finanzamt, weil über dieselbe IBAN Umsatzsteuer und private Steuern laufen, und Lohn, Sozialversicherung, Steuerzahlungen und Darlehen: Dort ändern sich Abrechnung, Steuerart und Jahr oder der Teil der Rate von Zahlung zu Zahlung, und die Regeln oben kennen sie besser.
 
@@ -506,7 +514,7 @@ Die Buchung als Ausgabe gilt für die EÜR des Einzelunternehmens (§ 11 Abs. 2 
 
 ### Auf eine Kategorie buchen
 
-Eine Einnahme ohne Rechnung, etwa die Zahlung eines Privatkunden, oder eine kleine Ausgabe ohne Beleg buchst du unter **Direkt buchen** als **Einnahme oder Ausgabe (Kategorie, Steuersatz)**. Du wählst die **Kategorie** in einem Suchfeld: Bei Ausgaben steht die Nummer des Kontos im Kontenrahmen der Firma vor der Bezeichnung („6805 · Telefon“ in SKR04), und „6805“, „Telefon“ oder die Gruppe finden sie. Bei Erlösen wählst du außerdem den **Steuersatz** (19 % oder 7 %); Haben zeigt Netto und Umsatzsteuer des Betrags an. Das geht auch als Teil einer Aufteilung.
+Eine Einnahme ohne Rechnung, etwa die Zahlung eines Privatkunden, oder eine kleine Ausgabe ohne Beleg buchst du unter **Direkt buchen** als **Einnahme oder Ausgabe (Kategorie, Steuersatz)**. Du wählst die **Kategorie** in einem Suchfeld: Bei Ausgaben steht hinter der Bezeichnung in Klammern die Nummer des Kontos im Kontenrahmen der Firma („Telefon (6805)“ in SKR04), und „6805“, „Telefon“ oder die Gruppe finden sie. Bei Erlösen wählst du außerdem den **Steuersatz** (19 % oder 7 %); Haben zeigt Netto und Umsatzsteuer des Betrags an. Das geht auch als Teil einer Aufteilung.
 
 Hast du zu einer Ausgabekategorie ein [eigenes Aufwandskonto](buchhaltung.md#eigene-konten) angelegt, erscheint bei Ausgaben das Feld **Eigenes Konto**: leer heißt das Konto der Kategorie, sonst trägt die Aufwandszeile dessen Nummer. Betrag und fehlende Vorsteuer bleiben wie bei der Kategorie. In EÜR und BWA zählt das eigene Konto auf seine Elternkategorie, die Voranmeldung hängt am Steuerschlüssel und nicht an der Kontonummer; nur Nummer und Name in Journal, Umsatzliste und Buchungsvorschau sind andere. Es stehen nur Konten zur Wahl, deren Elternkategorie die gewählte ist, und keine archivierten; wechselst du die Kategorie, bleibt das Konto nur, wenn es dazu passt. Eine Einnahme und eine [Aufladung eines Guthabens](#aufladung-eines-guthabens) tragen keines.
 
@@ -563,7 +571,7 @@ Im Einzelunternehmen ist die einbehaltene Steuer eine Entnahme, angerechnet wird
 
 ## Buchungen
 
-Gebucht wird mit dem Buchungsdatum des Bankumsatzes.
+Gebucht wird mit dem Buchungsdatum des Bankumsatzes. Die Beispiele zeigen die Bank; ein Konto mit eigenem [Sachkonto](#sachkonto) bucht an ihrer Stelle darauf, ein Zahlungsdienstleister ohne eigenes Sachkonto auf sein Verrechnungskonto.
 
 **Zahlungseingang auf eine Rechnung**, Beispiel 1.190,00 € auf eine Rechnung zu 19 %:
 
@@ -658,7 +666,11 @@ Einen einzelnen Umsatz ohne Gegenstück verrechnet Haben nicht: Was Geld bewegt,
 
 ## Grenzen
 
+[eBay lässt sich auch über die API abrufen](bank-zahlungsdienstleister.md#ebay-umsätze-über-die-api).
+
+
 - Automatischer Abruf über Enable Banking (PSD2) oder FinTS mit PIN/TAN; FinTS nur mit eigener Registrierungsnummer, ohne chipTAN optisch (Flickercode, dafür chipTAN manuell wählen) und ohne Kreditkarten. Ohne beides kommen die Umsätze per Datei.
 - Dateiimport mit eigenem Format für DKB, Commerzbank, BW-Bank, Deutsche Bank, Norisbank, Postbank, ING, C24, N26, Swan und CAMT.053; die CSV anderer Banken über eine [eigene Spaltenzuordnung](bank-spaltenzuordnung.md), ohne Salden. Zahlungsdienstleister: PayPal, Stripe, Shopify Payments, eBay, Etsy und Amazon per CSV, [Etsy](bank-zahlungsdienstleister.md#etsy-zahlungsverlauf-über-die-api) auch per Abruf des Zahlungsverlaufs, [PayPal](bank-zahlungsdienstleister.md#paypal-umsätze-über-die-api) auch per Abruf der Transaktionen, [Stripe](bank-zahlungsdienstleister.md#stripe-umsätze-über-die-api) auch per Abruf der Umsätze, [Amazon](bank-zahlungsdienstleister.md#amazon-abrechnungen-über-die-sp-api) auch per Abruf der Abrechnungen, [Google Play und App Store](bank-zahlungsdienstleister.md#google-play-und-app-store) per Abruf der Finanzberichte; SumUp und andere lassen sich anlegen, aber noch nicht importieren.
 - Zahlungsdienstleister nur in Euro; Zeilen in anderen Währungen (etwa ein USD-Guthaben bei PayPal) übernimmt Haben nicht und meldet sie. Ausnahme ist der App Store: Fremdwährung rechnet Haben mit dem Umsatzsteuer-Umrechnungskurs in Euro um (siehe [Google Play und App Store](bank-zahlungsdienstleister.md#google-play-und-app-store)).
+- Ein Sachkonto umbuchen, wenn das Konto schon gebucht hat, kann Haben nicht ([Sachkonto](#sachkonto)).
 - Kursdifferenzen nur beim Ausgleich einer Rechnung oder eines Belegs in Fremdwährung; Bankkonten und Verrechnungskonten von Zahlungsdienstleistern nur in Euro.

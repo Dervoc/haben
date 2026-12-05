@@ -3,8 +3,9 @@
 Haben: self-hosted bookkeeping for freelancers (invoices with ZUGFeRD/XRechnung, receipts, bank
 reconciliation, EÜR, VAT returns to ELSTER). TanStack Start app in `apps/web`, logic without a
 database in `packages/core`, ELSTER in `packages/elster`, bank and DATEV import in `packages/import`,
-documents (invoice PDF with Typst, mapping to the EN 16931 model) in `packages/dokumente`, the e-invoice
-format alone (CII, UBL, ZUGFeRD embedding, reading incoming e-invoices) in `packages/erechnung`.
+documents (invoice PDF with Typst, mapping to the EN 16931 model) in `packages/dokumente`. Shared with other
+apps in `Speicherstadt/bausteine`, installed as release tarballs: the e-invoice format (`@speicherstadt/erechnung`),
+`@speicherstadt/gobd-kern`, auth and mail building blocks (`entwicklung.md`: Pakete aus bausteine).
 
 The rules live once, in `docs/entwicklung.md` (building), `docs/mitwirken.md` (contributing) and, for the UI, `DESIGN.md` (German, also for people); the skills in `.claude/skills/`
 have the steps. This file says where to look and what must never happen. Read the sections that touch
@@ -31,6 +32,7 @@ the change before starting.
 | Yearly official values (PAP, social insurance, ERiC, taxonomy, laws) | `entwicklung.md`: Jahreswerte | `jahreswerte` |
 | New bank or payment provider (API adapter, file format) | `entwicklung.md`: Neues Bankformat, Neuer Zahlungsdienstleister | `anbindung-hinzufuegen` |
 | Quick search (command palette): new group, field or action | `architektur.md`: Schnellsuche, `suche.md` | `schnellsuche-erweitern` |
+| New or changed keyboard shortcut | `DESIGN.md`: Tastenkürzel, `barrierefreiheit.md` | `tastenkuerzel-hinzufuegen` |
 | Bug whose cause is unclear: a check that fails on it first, then hypotheses, then the fix | | `fehler-eingrenzen` |
 | Question the person about a plan or larger issue before building | | `vorhaben-klaeren` |
 | Writing or changing a skill (description, `references/`) | `entwicklung.md`: Befehle, „Skills“ | |
