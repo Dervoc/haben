@@ -25,7 +25,7 @@ import {
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
-import type { Buyer, DeliveryAddress, NumberedConfirmationDocument, Seller } from "@haben/dokumente";
+import type { Buyer, DeliveryAddress, DeliveryNoteDocument, Letterhead, NumberedConfirmationDocument, Seller } from "@haben/dokumente";
 import type { BankCsvMapping, ImportMovement, ParsedTransaction, WebOmittedCounts } from "@haben/import";
 import type { LetterheadDesign, OutgoingTaxDetails } from "@haben/core";
 import {
@@ -73,7 +73,9 @@ import {
   type Millis,
   type Prozent,
   PAYMENT_PROVIDER_KEYS,
+  INVOICE_RECURRENCE_PATTERN,
   RECURRENCE_KEYS,
+  SERVICE_PERIOD_KEYS,
 } from "@haben/core";
 import type { DauerbelegBetrag, LstbWerte } from "@haben/core";
 import { freitexte, positionsText, textebeneVektor } from "./volltext.ts";
@@ -181,6 +183,8 @@ export const company = pgTable(
     /** Nummernformate mit Platzhaltern {JJJJ}, {JJ}, {MM}, {N…} (packages/core/src/number-format.ts) */
     invoiceNumberFormat: text("invoice_number_format").notNull().default("{JJJJ}-{NNN}"),
     quoteNumberFormat: text("quote_number_format").notNull().default("AN-{JJJJ}-{NNN}"),
+    /** Lieferscheine (#2479); der Zähler beginnt jedes Jahr neu, das Format braucht deshalb das Jahr */
+    deliveryNoteNumberFormat: text("delivery_note_number_format").notNull().default("LS-{JJJJ}-{NNN}"),
     /** Zähler je Kreis: false = beginnt jedes Jahr bei 1, true = läuft über den Jahreswechsel weiter (#328) */
     invoiceCounterRunning: boolean("invoice_counter_running").notNull().default(false),
     quoteCounterRunning: boolean("quote_counter_running").notNull().default(false),
@@ -267,7 +271,7 @@ export const company = pgTable(
   },
   (t) => [
     check("company_single_row", sql`${t.id} = 1`),
-    check("company_rechtsform", sql`${t.rechtsform} in ('einzelunternehmen', 'gmbh', 'ug')`),
+    check("company_rechtsform", sql`${t.rechtsform} in ('einzelunternehmen', 'gbr', 'gmbh', 'ug')`),
     check("company_nav_color", sql`${t.navColor} ~ '^#[0-9A-F]{6}$'`),
     // Abweichende Postanschrift (#923) ganz oder gar nicht, auch an Zod vorbei (Instanzwechsel, künftige Schreibwege)
     check(
@@ -2027,6 +2031,69 @@ export const orderConfirmations = pgTable(
   ],
 );
 
+/** Menge einer Position der Auftragsbestätigung auf einem Lieferschein; `position` wie im gespeicherten Dokument der Bestätigung (#2479) */
+export interface DeliveryNoteLineRef {
+  position: number;
+  quantity: Millis;
+}
+
+/**
+ * Inhalt des festgeschriebenen Lieferscheins wie gesetzt, ohne Briefpapier. `position` jeder Zeile ist die Position der
+ * Auftragsbestätigung; über (Bestätigung, Position) zählt die Lieferung.
+ */
+export type StoredDeliveryNote = Omit<DeliveryNoteDocument, keyof Letterhead> & { number: string };
+
+/**
+ * Lieferschein im Entwurf zu einer festgeschriebenen Auftragsbestätigung (#2479), bis zum Festschreiben änderbar. Beim
+ * Festschreiben entsteht unter derselben id die Zeile in `delivery_notes`, der Entwurf fällt weg.
+ */
+export const deliveryNoteDrafts = pgTable(
+  "delivery_note_drafts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orderConfirmationId: uuid("order_confirmation_id")
+      .notNull()
+      .references(() => orderConfirmations.id),
+    issueDate: date("issue_date", { mode: "string" }).notNull(),
+    deliveryDate: date("delivery_date", { mode: "string" }).notNull(),
+    note: text("note").notNull().default(""),
+    lines: jsonb("lines").$type<DeliveryNoteLineRef[]>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("delivery_note_drafts_order_confirmation").on(t.orderConfirmationId)],
+);
+
+/**
+ * Festgeschriebene Lieferscheine (#2479), nur anhängbar wie `order_confirmations`: Nummer und PDF entstehen gemeinsam,
+ * der Inhalt steht in `document`. Als geliefert zählen nur diese Zeilen (#1572).
+ */
+export const deliveryNotes = pgTable(
+  "delivery_notes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    number: text("number").notNull().unique(),
+    numberYear: smallint("number_year").notNull(),
+    numberCounter: integer("number_counter").notNull(),
+    issueDate: date("issue_date", { mode: "string" }).notNull(),
+    contactId: uuid("contact_id").references(() => contacts.id),
+    orderConfirmationId: uuid("order_confirmation_id")
+      .notNull()
+      .references(() => orderConfirmations.id),
+    document: jsonb("document").$type<StoredDeliveryNote>().notNull(),
+    pdf: bytea("pdf").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("delivery_notes_number_counter").on(t.numberYear, t.numberCounter),
+    index("delivery_notes_order_confirmation").on(t.orderConfirmationId),
+    // Schnellsuche (#2479): Nummer und Kunde als Teilstring
+    index("delivery_notes_number_trgm_idx").using("gin", sql`haben_unaccent(${t.number}) gin_trgm_ops`),
+    index("delivery_notes_customer_trgm_idx").using("gin", sql`haben_unaccent(${t.document} #>> '{buyer,name}') gin_trgm_ops`),
+    check("delivery_notes_number_year", sql`${t.numberYear} = extract(year from ${t.issueDate}) and ${t.numberCounter} > 0`),
+  ],
+);
+
 export const quoteLines = pgTable(
   "quote_lines",
   {
@@ -2336,6 +2403,34 @@ export const quoteNumberCounters = pgTable(
   (t) => [unique().on(t.year, t.contactId).nullsNotDistinct()],
 );
 
+/** Gesellschafter einer GbR (#639); die Beteiligtennummer (wie in der Feststellungserklärung) ist der Schlüssel und bleibt über die Jahre gleich */
+export const gbrPartners = pgTable(
+  "gbr_partners",
+  {
+    id: integer("id").primaryKey(),
+    name: text("name").notNull(),
+  },
+  (t) => [check("gbr_partners_number", sql`${t.id} between 1 and 9999`), check("gbr_partners_name", sql`char_length(trim(${t.name})) between 1 and 200`)],
+);
+
+/** Vertraglicher Schlüssel für Gewinn und Verlust eines Jahres (§ 709 Abs. 3 BGB), als Verhältnis ganzer Zahlen */
+export const gbrShares = pgTable(
+  "gbr_shares",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    year: smallint("year").notNull(),
+    partnerNumber: integer("partner_number")
+      .notNull()
+      .references(() => gbrPartners.id),
+    weight: integer("weight").notNull(),
+  },
+  (t) => [
+    uniqueIndex("gbr_shares_year_partner").on(t.year, t.partnerNumber),
+    check("gbr_shares_year", sql`${t.year} between 2000 and 2100`),
+    check("gbr_shares_weight", sql`${t.weight} between 0 and 1000000`),
+  ],
+);
+
 /** Buchungen. Festgeschrieben ab Entstehung; Korrektur nur per Gegenbuchung. */
 export const journalEntries = pgTable(
   "journal_entries",
@@ -2370,6 +2465,8 @@ export const journalEntries = pgTable(
     sourceId: uuid("source_id").notNull(),
     kontenrahmen: kontenrahmenEnum("kontenrahmen").notNull(),
     reversesId: uuid("reverses_id"),
+    /** GbR: Gesellschafter einer Einlage oder Entnahme (#639); eine Gegenbuchung übernimmt ihn von der Ursprungsbuchung */
+    gbrPartnerNumber: integer("gbr_partner_number").references(() => gbrPartners.id),
     lockedAt: timestamp("locked_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -2925,9 +3022,28 @@ export const amazonSpConnections = pgTable(
     keyHint: text("key_hint").notNull().default(""),
     /** Client-ID, Client-Secret und Refresh-Token als JSON: AES-256-GCM */
     ciphertext: bytea("ciphertext").notNull(),
+    /** Intervall des Zeitplans: taeglich, woechentlich oder vierzehntaegig */
+    pruefIntervall: text("pruef_intervall").notNull().default("taeglich"),
+    /** Volle Stunde in deutscher Zeit, ab der geprüft wird (0–23) */
+    pruefStunde: integer("pruef_stunde").notNull().default(6),
+    /** Zeitplan aktiv; die Vorgabe ist aus, bis jemand ihn einschaltet */
+    aktiv: boolean("aktiv").notNull().default(false),
+    /** Letzte Prüfung, auch eine ohne neue Abrechnung; null: noch nie */
+    lastCheckAt: timestamp("last_check_at", { withTimezone: true }),
+    /** Letzter Fehler; null nach einem sauberen Lauf */
+    lastError: text("last_error"),
+    /** Der letzte Lauf endete am Zeitlimit; der nächste stündliche Lauf macht weiter */
+    unvollstaendig: boolean("unvollstaendig").notNull().default(false),
+    /** Letzte Änderung des Zeitplans; `updatedAt` meint den Zugang */
+    zeitplanUpdatedAt: timestamp("zeitplan_updated_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Letzte Änderung des Zugangs */
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [check("amazon_sp_connections_id", sql`${t.id} = 'amazon'`)],
+  (t) => [
+    check("amazon_sp_connections_id", sql`${t.id} = 'amazon'`),
+    check("amazon_sp_connections_intervall", sql`${t.pruefIntervall} in ('taeglich', 'woechentlich', 'vierzehntaegig')`),
+    check("amazon_sp_connections_stunde", sql`${t.pruefStunde} between 0 and 23`),
+  ],
 );
 
 /** Ergebnis eines Settlement Reports im Protokoll; abgeschlossen sind nur uebernommen und fremdwaehrung */
@@ -4552,7 +4668,8 @@ export const bankOpeningBalances = pgTable(
     kind: text("kind", { enum: ["confirmed", "set"] }).notNull(),
     /** Stand aus der bisherigen Buchhaltung, als die Person entschied */
     suggested: integer("suggested").$type<Cents>(),
-    source: text("source", { enum: LEGACY_SOURCES }).notNull(),
+    /** Herkunft: das Fremdsystem des Umzugs oder „eingabe“ von Hand am Konto eines Zahlungsdienstleisters (#2503) */
+    source: text("source", { enum: [...LEGACY_SOURCES, "eingabe"] }).notNull(),
     note: text("note"),
     /** Wer entschieden hat (Benutzer-ID wie im Audit-Log) */
     decidedBy: text("decided_by").notNull(),
@@ -4899,15 +5016,13 @@ export const recurringInvoices = pgTable(
         }[]
       >()
       .notNull(),
-    /** Abstand zweier Rechnungen als Dauer nach ISO 8601: P1W, P2W, P4W, P1M, P2M, P3M, P6M oder P1Y (#1691) */
-    recurrence: text("recurrence", { enum: RECURRENCE_KEYS }).notNull(),
+    /** Abstand zweier Rechnungen als ISO-8601-Dauer: P1W, P2W, P4W oder PnM/PnY (#2515) */
+    recurrence: text("recurrence").notNull(),
     /** Tag im Monat, auf den die Termine fallen (31 = Monatsende); bei Wochen ohne Wirkung */
     anchorDay: smallint("anchor_day").notNull(),
     nextDate: date("next_date", { mode: "string" }).notNull(),
     endDate: date("end_date", { mode: "string" }),
-    servicePeriod: text("service_period", { enum: ["laufend", "vorher", "keiner"] })
-      .notNull()
-      .default("laufend"),
+    servicePeriod: text("service_period", { enum: SERVICE_PERIOD_KEYS }).notNull().default("laufend"),
     /** entwurf = nur anlegen, festschreiben = Nummer ziehen und buchen */
     mode: text("mode", { enum: ["entwurf", "festschreiben"] })
       .notNull()
@@ -4922,7 +5037,7 @@ export const recurringInvoices = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    check("recurring_recurrence", sql`${t.recurrence} in ('P1W', 'P2W', 'P4W', 'P1M', 'P2M', 'P3M', 'P6M', 'P1Y')`),
+    check("recurring_recurrence", sql`${t.recurrence} ~ ${sql.raw(`'${INVOICE_RECURRENCE_PATTERN.source}'`)}`),
     check("recurring_anchor_day", sql`${t.anchorDay} between 1 and 31`),
     index("recurring_invoices_name_trgm_idx").using("gin", sql`haben_unaccent(${t.name}) gin_trgm_ops`),
   ],
@@ -5606,14 +5721,15 @@ export const etsyConnections = pgTable(
   ],
 );
 
-/**
- * Zugänge zu Zahlungsdienstleistern über ihre API (Einstellungen › Bank, #1729), eine Zeile je Verbindung. Gemeinsam für
- * alle Anbieter mit Adapter (modules/zahlungsdienstleister/anbieter.ts); welcher es ist, sagt `provider`. Mehrere Verbindungen
- * beim selben Anbieter gehen, jede schreibt in ihr eigenes Konto. Der Zugang (Schlüssel, Client-ID und Secret, Tokens) liegt
- * als JSON-Objekt AES-256-GCM-verschlüsselt in ciphertext; `account_id` ist die Kennung des Kontos beim Anbieter, beim Speichern
- * über die API ermittelt und Kennung der Quellenbindung. Eigenheiten des Anbieters (PayPal: Sandbox, Zeitzone) stehen in
- * `config`, geprüft vom Adapter. Wird eine Verbindung entfernt, verschwindet die Zeile mit dem Abrufstand.
- */
+/** Verifizierte Meldungen mit Ergebnis für den Finanzabruf; keine Käuferkennungen oder Rohinhalte. */
+export const ebayDeletionNotifications = pgTable("ebay_deletion_notifications", {
+  id: text("id").primaryKey(),
+  eventAt: timestamp("event_at", { withTimezone: true }).notNull(),
+  receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+  processedAt: timestamp("processed_at", { withTimezone: true }).notNull().defaultNow(),
+  result: text("result", { enum: ["keine_kaeuferdaten_finanzaufbewahrung"] }).notNull(),
+});
+
 /** Kurzlebige OAuth-Anmeldung, an den Inhaber gebunden. Zugang und Token liegen ausschließlich im Chiffrat. */
 export const pspOAuth = pgTable("psp_oauth", {
   id: text("id").primaryKey(),
@@ -5625,6 +5741,14 @@ export const pspOAuth = pgTable("psp_oauth", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Zugänge zu Zahlungsdienstleistern über ihre API (Einstellungen › Bank, #1729), eine Zeile je Verbindung. Gemeinsam für
+ * alle Anbieter mit Adapter (modules/zahlungsdienstleister/anbieter.ts); welcher es ist, sagt `provider`. Mehrere Verbindungen
+ * beim selben Anbieter gehen, jede schreibt in ihr eigenes Konto. Der Zugang (Schlüssel, Client-ID und Secret, Tokens) liegt
+ * als JSON-Objekt AES-256-GCM-verschlüsselt in ciphertext; `account_id` ist die Kennung des Kontos beim Anbieter, beim Speichern
+ * über die API ermittelt und Kennung der Quellenbindung. Eigenheiten des Anbieters (PayPal: Sandbox, Zeitzone) stehen in
+ * `config`, geprüft vom Adapter. Wird eine Verbindung entfernt, verschwindet die Zeile mit dem Abrufstand.
+ */
 export const pspConnections = pgTable(
   "psp_connections",
   {
