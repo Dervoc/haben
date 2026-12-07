@@ -5,7 +5,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { readFile } from "node:fs/promises";
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 import { FORM01 } from "@haben/core";
-import { bestaetigen, fragenUeberspringen, faktenZeigen, kundeWaehlen, ueberSchnellsuche } from "./einrichtung.ts";
+import { bestaetigen, fragenUeberspringen, faktenZeigen, gehe, kundeWaehlen, ueberSchnellsuche } from "./einrichtung.ts";
 import { currentDay, currentYear, vorschauAnheften } from "./daten.ts";
 import { anzahlungsbilanzPruefen } from "./anzahlung-bilanz.ts";
 import { ericSenden, vermerkKarte } from "./elster-senden.ts";
@@ -40,10 +40,7 @@ test.afterAll(async () => {
   await page.context().close();
 });
 
-async function go(path: string) {
-  await page.goto(path);
-  await page.waitForLoadState("networkidle");
-}
+const go = (path: string) => gehe(page, path);
 
 async function axe() {
   const { violations } = await new AxeBuilder({ page }).withTags(WCAG).analyze();
@@ -560,6 +557,51 @@ test("Archiv: Abschluss eines alten Jahres aus dem DATEV-Stapel", async () => {
   await expect(page.getByRole("region", { name: `Passiva zum 31.12.${year}` }).getByRole("row", { name: "Summe Passiva" })).toContainText("26.190,00");
   await expect(page.getByRole("region", { name: /Gewinn- und Verlustrechnung/ }).getByRole("row", { name: /Umsatzerlöse/ })).toContainText("1.000,00");
   expect(await axe(), "/archiv?ansicht=buchungen").toEqual([]);
+});
+
+test("Archiv: ein Jahr aus der Kanzlei in einem Upload, auch wenn sich die Stapel überschneiden; ganz oder gar nicht (#2593)", async () => {
+  const year = currentYear() - 4;
+  const columns =
+    "Umsatz (ohne Soll/Haben-Kz);Soll/Haben-Kennzeichen;WKZ Umsatz;Kurs;Basis-Umsatz;WKZ Basis-Umsatz;Konto;Gegenkonto (ohne BU-Schlüssel);BU-Schlüssel;Belegdatum;Belegfeld 1;Belegfeld 2;Skonto;Buchungstext";
+  // Stapel wie aus DATEV (SKR04), je Monat einer aus dem Vorsystem und einer für den Lohn
+  const stapel = (name: string, herkunft: string, ...zeilen: string[]) => ({
+    name,
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      [
+        `"DTVF";700;21;"Buchungsstapel";13;${year + 1}0110100000000;;"${herkunft}";"";"";1001;12345;${year}0101;4;${year}0101;${year}1231;"Kanzlei";"";1;0;0;"EUR";;"";;;"04";;;"";""`,
+        columns,
+        ...zeilen,
+      ].join("\r\n"),
+    ),
+  });
+  const januar = stapel("DTVF_SV_01.csv", "SV", `119,00;"S";"EUR";;;;1800;4400;"";1501;"RE-K1";"";;"Rechnung RE-K1"`);
+  const lohn = stapel("DTVF_LO_01.csv", "LO", `1000,00;"S";"EUR";;;;6020;1800;"";3101;"";"";;"Lohn 01"`);
+  // Mit einem im Februar nachgebuchten Beleg vom 20.01.: Der Zeitraum überdeckt den Lohn des Januars
+  const februar = stapel(
+    "DTVF_SV_02.csv",
+    "SV",
+    `238,00;"S";"EUR";;;;1800;4400;"";1002;"RE-K2";"";;"Rechnung RE-K2"`,
+    `59,50;"S";"EUR";;;;6815;1800;"9";2001;"ER-K1";"";;"Bürobedarf"`,
+  );
+  const maerz = stapel("DTVF_SV_03.csv", "SV", `476,00;"S";"EUR";;;;1800;4400;"";0503;"RE-K3";"";;"Rechnung RE-K3"`);
+  const hochladen = async (...dateien: ReturnType<typeof stapel>[]) => {
+    await page.getByLabel("Dateien für das Archiv").setInputFiles(dateien);
+    await page.getByRole("button", { name: "Ins Archiv legen" }).click();
+  };
+
+  await go("/archiv");
+  await hochladen(februar, januar, lohn);
+  await expect(page.getByText("DTVF_SV_02.csv: archiviert, 2 Buchungen übernommen.")).toBeVisible();
+  await expect(page.getByText("DTVF_SV_01.csv: archiviert, 1 Buchung übernommen.")).toBeVisible();
+  await expect(page.getByText("DTVF_LO_01.csv: archiviert, 1 Buchung übernommen.")).toBeVisible();
+
+  // Eine schon archivierte Datei hält den ganzen Upload auf: Der März bleibt draußen
+  await hochladen(maerz, { ...januar, name: "DTVF_SV_01_kopie.csv" });
+  await expect(page.getByText("DTVF_SV_01_kopie.csv: liegt schon im Archiv (als DTVF_SV_01.csv).")).toBeVisible();
+  await expect(page.getByText("Keine Datei übernommen: Haben übernimmt einen Upload nur ganz, und 1 von 2 Dateien wurde abgelehnt.")).toBeVisible();
+  await hochladen(maerz);
+  await expect(page.getByText("DTVF_SV_03.csv: archiviert, 1 Buchung übernommen.")).toBeVisible();
 });
 
 test("Eröffnung aus der Schlussbilanz des DATEV-Stapels: prüfen, bestätigen, Kasse und Forderungen stehen drin", async () => {

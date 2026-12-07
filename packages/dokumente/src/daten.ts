@@ -3,7 +3,7 @@ import { arbeitskostenHinweis } from "./arbeitskosten-hinweis.ts";
 import { unitCodeOf } from "./einheit-code.ts";
 import { isCreditNote, paidInvoicePayment, presentReferences } from "./format.ts";
 import { texts } from "./i18n.ts";
-import type { Allowance, DocumentAllowance, Invoice, InvoiceLine } from "@speicherstadt/erechnung/modell";
+import type { AdditionalDocumentReference, Allowance, DocumentAllowance, Invoice, InvoiceLine } from "@speicherstadt/einvoice/model";
 import { type EInvoiceLine, eInvoiceLines } from "./paketpositionen.ts";
 import type { InvoiceDocument } from "./types.ts";
 import { amount, categoryWithRate, netUnitPrice, percent, quantity, withoutInvalidXmlChars } from "./daten-werte.ts";
@@ -65,7 +65,7 @@ function documentAllowanceCharges(doc: InvoiceDocument, allowances: Allowances, 
 }
 
 /**
- * InvoiceDocument → Rechnungsmodell nach EN 16931 (modell.ts in @speicherstadt/erechnung), aus dem cii.ts und ubl.ts dort das
+ * InvoiceDocument → Rechnungsmodell nach EN 16931 (model.ts in @speicherstadt/einvoice), aus dem cii.ts und ubl.ts dort das
  * XML schreiben.
  * Storno und Korrektur werden als Gutschrift (381) mit umgekehrtem Vorzeichen abgebildet.
  */
@@ -172,7 +172,25 @@ export function toEInvoiceData(doc: InvoiceDocument): Invoice {
 
   setPayment(invoice, doc, credit);
 
-  return withoutInvalidXmlChars(invoice);
+  // Die Datei steht als Base64 darin; die Prüfung auf ungültige Zeichen braucht nur Kennung, Beschreibung und Dateiname
+  const unterlagen = supportingDocumentReferences(doc);
+  return { ...withoutInvalidXmlChars(invoice), ...(unterlagen.length > 0 ? { "cac:AdditionalDocumentReference": unterlagen } : {}) };
+}
+
+/** Rechnungsbegründende Unterlagen (BG-24): Kennung (BT-122), Beschreibung (BT-123), Datei als Base64 (BT-125) */
+function supportingDocumentReferences(doc: InvoiceDocument): AdditionalDocumentReference[] {
+  return (doc.supportingDocuments ?? []).map((unterlage) => {
+    const { id, description, filename } = withoutInvalidXmlChars({ id: unterlage.id, description: unterlage.description, filename: unterlage.filename });
+    return {
+      "cbc:ID": id,
+      ...(description?.trim() ? { "cbc:DocumentDescription": description.trim() } : {}),
+      "cac:Attachment": {
+        "cbc:EmbeddedDocumentBinaryObject": Buffer.from(unterlage.content).toString("base64"),
+        "cbc:EmbeddedDocumentBinaryObject@mimeCode": unterlage.mimeCode,
+        "cbc:EmbeddedDocumentBinaryObject@filename": filename,
+      },
+    };
+  });
 }
 
 /**
