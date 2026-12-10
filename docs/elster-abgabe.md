@@ -142,7 +142,7 @@ Die Zusammenfassende Meldung hat ihren eigenen Vermerk mit Transferticket oder V
 Mit dem Vermerk gilt die Abgabe wie nach einem Senden aus Haben:
 
 - Die Voranmeldung bzw. Erklärung ist festgeschrieben, Status „Abgegeben … (vermerkt)“ bzw. „Außerhalb abgegeben“, und die [Frist](fristen.md) ist erledigt.
-- Die Zahllast einer Voranmeldung wird ein [offener Posten](umsatzsteuer.md#zahlung-an-das-finanzamt); eine Berichtigung geht über **Berichtigte Anmeldung anlegen**.
+- Die Zahllast einer Voranmeldung wird ein [offener Posten](umsatzsteuer.md#zahlung-an-das-finanzamt), außer sie ist [in der alten Buchhaltung bezahlt](umsatzsteuer.md#in-der-alten-buchhaltung-bezahlt); eine Berichtigung geht über **Berichtigte Anmeldung anlegen**.
 - Ein Jahr mit vermerkter Jahreserklärung nimmt keine rückdatierten Buchungen mehr an, und eine Übermittlung aus Haben ist nicht mehr vorgesehen.
 
 Der Vermerk lässt sich nur ergänzen, nicht ändern oder löschen. Er steht im Änderungsprotokoll und gehört zum Siegel: Ändert jemand Tag, Ticket oder Protokoll an Haben vorbei, meldet das die [Integritätsprüfung](buchhaltung.md#manipulationserkennung-hash-kette-und-siegel). Im [Jahresexport](exporte.md#jahresexport) liegt das Protokoll bei.
@@ -150,7 +150,7 @@ Der Vermerk lässt sich nur ergänzen, nicht ändern oder löschen. Er steht im 
 Grenzen:
 
 - Je Voranmeldung bzw. Erklärung und Jahr gibt es einen Vermerk; zu einer schon über ERiC gesendeten lässt er sich nicht anlegen.
-- Jahreserklärungen vermerkst du erst nach Ablauf des Jahres und solange es nicht abgeschlossen ist; Körperschaft- und Gewerbesteuererklärung erst, wenn das Jahr [abgeschlossen](gmbh-abschluss.md#jahresabschluss-gmbh-und-ug) ist. Die E-Bilanz vermerkst du auf der Seite [Jahresabschluss](gmbh-abschluss.md#e-bilanz-außerhalb-von-haben-übermittelt).
+- Jahreserklärungen vermerkst du nach Ablauf des Jahres. Die Anlage EÜR vermerkst du vor dem Jahresabschluss, die Umsatzsteuererklärung auch danach. Die Körperschaft- und Gewerbesteuererklärung vermerkst du erst, wenn das Jahr [abgeschlossen](gmbh-abschluss.md#jahresabschluss-gmbh-und-ug) ist. Die E-Bilanz vermerkst du auf der Seite [Jahresabschluss](gmbh-abschluss.md#e-bilanz-außerhalb-von-haben-übermittelt).
 
 ## Offen
 
