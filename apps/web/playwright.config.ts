@@ -121,7 +121,6 @@ function webServer(durchlauf?: Durchlauf) {
             EBAY_AUTH_URL: `http://127.0.0.1:${EBAY_PORT}/authorize`,
             EBAY_DELETION_URL: "https://meldungen.example/api/eingang/ebay-kontoloeschung",
             EBAY_DELETION_TOKEN: "e2e-" + "t".repeat(32),
-            EBAY_DELETION_CONNECTION_ID: "00000000-0000-4000-8000-000000000001",
           }
         : {}),
       // Stripe (#1280) nur im Durchlauf „stripe-abruf“ gegen die nachgebaute API; sonst die echte, die ohne gespeicherten

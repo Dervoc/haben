@@ -6037,6 +6037,16 @@ export const pspConnections = pgTable(
   ],
 );
 
+/** Empfangszugang für eBay: ohne Zeile automatisch, nach dem Trennen einer gewählten Verbindung erneut wählen. */
+export const ebayDeletionSettings = pgTable(
+  "ebay_deletion_settings",
+  {
+    id: smallint("id").primaryKey().default(1),
+    connectionId: uuid("connection_id").references(() => pspConnections.id, { onDelete: "set null" }),
+  },
+  (t) => [check("ebay_deletion_settings_single_row", sql`${t.id} = 1`)],
+);
+
 /**
  * Angaben zum Betrieb für die Verfahrensdokumentation (#860), genau eine Zeile (id = 1): was Haben nicht wissen kann.
  * Felder und Längen aus dem gemeinsamen Schema in @speicherstadt/gobd-kern/verfahrensdoku; Firma, Rechtsform und Anschrift
