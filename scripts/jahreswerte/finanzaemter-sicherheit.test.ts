@@ -202,16 +202,77 @@ describe("Alle Quellen des Laufs aus fremder Hand (Sicherheitsprüfung Runde 3)"
     expect(ausserBefehlen(ergebnis)).toEqual([]);
   });
 
+  // „Allg. Information“ mit dem Datenstand: Ohne es bräche das Lesen schon am fehlenden Stand ab, vor dem Pfad des Blatts
+  const ALLG_BEZIEHUNG = '<Relationship Id="rId9" Target="worksheets/allg.xml"/>';
+  const ALLG_BLATT = {
+    "xl/worksheets/allg.xml": bytes(
+      '<worksheet><sheetData><row r="1"><c><v>Dokumentation erzeugt mit Daten vom 01.12.2026</v></c></row></sheetData></worksheet>',
+    ),
+  };
+
   it("schleust über den Pfad eines Blatts mit falscher Kopfzeile keinen Befehl neben die Warnung", async () => {
     const pfad = `worksheets/x\n::error title=Angriff::eingeschleust ${ANGRIFF}`;
     const xlsx = zip({
       "xl/sharedStrings.xml": bytes("<sst><si><t>1010</t></si><si><t>Saarlouis</t></si></sst>"),
-      "xl/_rels/workbook.xml.rels": bytes(`<Relationships><Relationship Id="rId1" Target="${pfad}"/></Relationships>`),
+      "xl/_rels/workbook.xml.rels": bytes(`<Relationships><Relationship Id="rId1" Target="${pfad}"/>${ALLG_BEZIEHUNG}</Relationships>`),
+      ...ALLG_BLATT,
       [`xl/${pfad}`]: bytes('<worksheet><sheetData><row r="1"><c t="s"><v>0</v></c><c t="s"><v>1</v></c></row></sheetData></worksheet>'),
     });
     const e = await pruefeFinanzaemter(HINTERLEGT, nachgestellt({ [FINANZAMTSDATEN_URL]: ok(xlsx) }));
     expect(e.warnungen).toEqual([expect.stringContaining(`Kopfzeile in xl/${pfad}`)]);
     expect(ausserBefehlen(e)).toEqual([]);
+  });
+
+  it("schleust über den Pfad eines Blatts ohne Finanzamt keinen Befehl neben die Warnung (#2988)", async () => {
+    const pfad = `worksheets/x\n::error title=Angriff::eingeschleust ${ANGRIFF}`;
+    const xlsx = zip({
+      "xl/sharedStrings.xml": bytes("<sst></sst>"),
+      "xl/_rels/workbook.xml.rels": bytes(`<Relationships><Relationship Id="rId1" Target="${pfad}"/>${ALLG_BEZIEHUNG}</Relationships>`),
+      ...ALLG_BLATT,
+      [`xl/${pfad}`]: bytes("<worksheet><sheetData></sheetData></worksheet>"),
+    });
+    const e = await pruefeFinanzaemter(HINTERLEGT, nachgestellt({ [FINANZAMTSDATEN_URL]: ok(xlsx) }));
+    expect(e.warnungen).toEqual([expect.stringContaining(`Keine Finanzämter in xl/${pfad}`)]);
+    expect(ausserBefehlen(e)).toEqual([]);
+  });
+
+  describe("Pfad eines Blatts ohne Finanzamt aus fremder Hand (Sicherheitsprüfung #2992, Runde 1)", () => {
+    /** Ein Blatt mit dem Pfad `pfad` und einer Zeile ohne Finanzamt, dazu ein gültiges Blatt und der Datenstand */
+    const mitLeeremBlatt = (pfad: string) =>
+      zip({
+        "xl/sharedStrings.xml": bytes(
+          "<sst><si><t>Finanzamtsnummer</t></si><si><t>Finanzamtsname</t></si><si><t>ÄnderungsInformationen</t></si><si><t>1010</t></si><si><t>Saarlouis</t></si><si><t>KEIN_DELTA</t></si><si><t>Dokumentation erzeugt mit Daten vom 01.12.2026</t></si></sst>",
+        ),
+        "xl/_rels/workbook.xml.rels": bytes(
+          `<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Target="${pfad}"/><Relationship Id="rId3" Target="worksheets/sheet3.xml"/></Relationships>`,
+        ),
+        "xl/worksheets/sheet1.xml": bytes(
+          '<worksheet><sheetData><row r="1"><c t="s"><v>0</v></c><c t="s"><v>1</v></c><c t="s"><v>2</v></c></row><row r="2"><c t="s"><v>3</v></c><c t="s"><v>4</v></c><c t="s"><v>5</v></c></row></sheetData></worksheet>',
+        ),
+        [`xl/${pfad}`]: bytes('<worksheet><sheetData><row r="1"><c t="inlineStr"><v>Land</v></c></row></sheetData></worksheet>'),
+        "xl/worksheets/sheet3.xml": bytes('<worksheet><sheetData><row r="1"><c t="s"><v>6</v></c></row></sheetData></worksheet>'),
+      });
+
+    it.each([
+      ["CR", `worksheets/x\r::add-mask::Saarlouis\r::stop-commands::weiter\r::error::eingeschleust`],
+      ["CRLF", `worksheets/x\r\n::error title=Angriff::eingeschleust\r\n##[add-matcher]/fehlt/matcher.json`],
+    ])("schleust über %s im Pfad keinen Befehl neben die Warnung", async (_, pfad) => {
+      const e = await pruefeFinanzaemter(HINTERLEGT, nachgestellt({ [FINANZAMTSDATEN_URL]: ok(mitLeeremBlatt(pfad)) }));
+      expect(e.befunde).toEqual([]);
+      expect(e.warnungen).toEqual([expect.stringContaining("Keine Finanzämter in xl/worksheets/x")]);
+      expect(runnerBefehle(e)).toEqual(["warning"]);
+      expect(ausgabe(e, true).filter((z) => z.startsWith("::warning::") && /[\r\n]/.test(z))).toEqual([]);
+    });
+
+    it("bringt den Pfad nicht in den Titel oder Text eines Issues", async () => {
+      const pfad = `worksheets/x\n${ANGRIFF}`;
+      const holen = nachgestellt({ [FINANZAMTSDATEN_URL]: ok(mitLeeremBlatt(pfad)) });
+      const { ergebnis } = await pruefeAlles(HEUTE, [], holen);
+      expect(ergebnis.befunde.map((b) => b.schluessel)).not.toContain("finanzaemter");
+      expect(ergebnis.befunde.filter((b) => `${b.titel}\n${b.text}`.includes("worksheets/x"))).toEqual([]);
+      expect(ergebnis.warnungen.filter((w) => w.includes("Keine Finanzämter in xl/worksheets/x"))).toHaveLength(1);
+      expect(ausserBefehlen(ergebnis)).toEqual([]);
+    });
   });
 
   it("schleust über einen Titel aus dem DATEV-Shop keinen Befehl in die Liste der Issues", () => {

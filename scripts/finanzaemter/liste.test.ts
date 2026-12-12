@@ -48,15 +48,38 @@ describe("Finanzamtsliste von ELSTER", () => {
   });
 
   it("bricht ab, wenn die Liste kein Finanzamt enthält", () => {
-    // Ohne Zelle „Finanzamtsnummer“ prüft niemand die Kopfzeile; auszug.ts schriebe sonst eine leere finanzaemter.json
+    // auszug.ts schriebe sonst eine leere finanzaemter.json
+    const xlsx = finanzamtsdaten([KOPF, ["1010", "Saarlouis", "GELOESCHT"]], allgemein("01.09.2026"));
+    expect(() => leseFinanzamtsliste(xlsx)).toThrow("Keine Finanzämter in der Liste gefunden");
+  });
+
+  // Steht die Nummer in einem Blatt nicht mehr vorn und schlägt die Prüfung der Kopfzeile nicht an, fielen seine Finanzämter
+  // sonst still weg, solange ein anderes Blatt noch passt (#2988)
+  it.each([
+    ["die Kopfzeile fehlt", []],
+    ["die Kopfzeile umbenannt ist", [["Land", "Finanzamtsnr.", "Finanzamtsname", "ÄnderungsInformationen"]]],
+    ["die Zelle über der neuen ersten Spalte leer ist", [[null, ...KOPF]]],
+  ])("bricht ab, wenn in einem Blatt eine Spalte vor der Nummer steht und %s", (_, kopf: (string | null)[][]) => {
     const xlsx = finanzamtsdaten(
-      [
-        ["Land", "Nummer", "Name", "Änderung"],
-        ["Saarland", "1010", "Saarlouis", "KEIN_DELTA"],
-      ],
+      [KOPF, ["1010", "Saarlouis", "KEIN_DELTA"]],
+      [...kopf, ["Nordrhein-Westfalen", "5201", "Aachen-Stadt", "KEIN_DELTA"]],
       allgemein("01.09.2026"),
     );
-    expect(() => leseFinanzamtsliste(xlsx)).toThrow("Keine Finanzämter");
+    expect(() => leseFinanzamtsliste(xlsx)).toThrow("Keine Finanzämter in xl/worksheets/sheet2.xml");
+  });
+
+  it("nennt den fehlenden Datenstand, wenn „Allg. Information“ ihn nicht mehr in der bekannten Zeile nennt (TDD-Review #2992)", () => {
+    // Sonst zeigte der Fehler auf ein Blatt, das zu Recht keine Finanzämter hat, und nicht auf den Datenstand
+    const xlsx = finanzamtsdaten(
+      [KOPF, ["1010", "Saarlouis", "KEIN_DELTA"]],
+      [["Informationen zur Finanzamtsliste"], ["Dokumentation erstellt mit Daten vom 01.12.2026"]],
+    );
+    expect(() => leseFinanzamtsliste(xlsx)).toThrow("Datenstand der Liste nicht gefunden");
+  });
+
+  it("lässt das Blatt mit dem Datenstand ohne Finanzamt gelten, auch wenn es nicht das letzte ist", () => {
+    const xlsx = finanzamtsdaten(allgemein("01.09.2026"), [KOPF, ["1010", "Saarlouis", "KEIN_DELTA"]]);
+    expect(leseFinanzamtsliste(xlsx)).toEqual({ stand: "01.09.2026", finanzaemter: { "1010": "Saarlouis" } });
   });
 
   it("bricht ab, wenn eine Spalte zwischen Nummer und Name steht (Review Runde 2)", () => {

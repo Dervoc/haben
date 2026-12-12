@@ -20,7 +20,10 @@ export interface Finanzamtsliste {
 
 const entities = (text: string) => text.replace(/&(amp|lt|gt|quot|apos);/g, (_, name: string) => ({ amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" })[name]!);
 
-/** Zeilen je Blatt, je Zeile die Werte der Zellen; Verweise auf sharedStrings sind aufgelöst */
+/**
+ * Zeilen je Blatt, je Zeile die Werte der Zellen; Verweise auf sharedStrings sind aufgelöst. Das Attribut `r` liest es
+ * nicht: Eine leere Zelle fehlt im XML, die Zellen danach rücken nach vorn.
+ */
 function blaetter(lesen: (pfad: string) => string): { pfad: string; zeilen: string[][] }[] {
   const strings = [...lesen("xl/sharedStrings.xml").matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) =>
     entities([...m[1]!.matchAll(/<t[^>]*>([^<]*)<\/t>/g)].map((t) => t[1]).join("")),
@@ -38,12 +41,16 @@ function blaetter(lesen: (pfad: string) => string): { pfad: string; zeilen: stri
 
 const KOPFZEILE = ["Finanzamtsnummer", "Finanzamtsname", "ÄnderungsInformationen"] as const;
 
+/** Der Datenstand aus der ersten Spalte eines Blatts („Allg. Information“), sonst undefined */
+const standIn = (zeilen: string[][]) =>
+  zeilen.map(([zelle]) => /^Dokumentation erzeugt mit Daten vom (\d{2}\.\d{2}\.\d{4})/.exec(zelle ?? "")?.[1]).find(Boolean);
+
 /**
  * Die Zeilen eines Blatts, die ein Finanzamt sind (Nummer mit vier Ziffern vorn). Nummer, Name und Änderung stehen nach
  * der Kopfzeile in den ersten drei Spalten. Jede Zeile mit einer Zelle „Finanzamtsnummer“ muss mit dieser Kopfzeile
- * beginnen, und ein Blatt mit Finanzämtern braucht eine; sonst ein Fehler statt falscher Namen. Ein Blatt ohne Nummer vorn
- * liefert nichts, auch mit passender Kopfzeile, etwa wenn die Zelle über einer neuen ersten Spalte leer ist: Sie fehlt im
- * XML, und `blaetter` liest das Attribut `r` nicht.
+ * beginnen, und ein Blatt mit Finanzämtern braucht eine; sonst ein Fehler statt falscher Namen. Jedes Blatt außer dem mit
+ * dem Datenstand muss Finanzämter haben; sonst ein Fehler, statt dass die Finanzämter eines Blatts still wegfallen, dessen
+ * Nummer nicht mehr vorn steht.
  */
 function finanzaemterDesBlatts({ pfad, zeilen }: { pfad: string; zeilen: string[][] }): string[][] {
   const finanzaemter = zeilen.filter(([nummer]) => /^\d{4}$/.test(nummer ?? ""));
@@ -52,6 +59,7 @@ function finanzaemterDesBlatts({ pfad, zeilen }: { pfad: string; zeilen: string[
   if ((finanzaemter.length > 0 && koepfe.length === 0) || !koepfe.every(passt)) {
     throw new Error(`Kopfzeile in ${pfad} ist nicht ${KOPFZEILE.join(", ")}`);
   }
+  if (finanzaemter.length === 0 && !standIn(zeilen)) throw new Error(`Keine Finanzämter in ${pfad} gefunden (Finanzamtsnummer in der ersten Spalte)`);
   return finanzaemter;
 }
 
@@ -64,20 +72,17 @@ export function leseFinanzamtsliste(xlsx: Uint8Array): Finanzamtsliste {
     return new TextDecoder().decode(datei);
   };
   const gelesen = blaetter(lesen);
-  const stand =
-    gelesen
-      .flatMap(({ zeilen }) => zeilen)
-      .map(([zelle]) => /^Dokumentation erzeugt mit Daten vom (\d{2}\.\d{2}\.\d{4})/.exec(zelle ?? "")?.[1])
-      .find(Boolean) ?? "";
+  const stand = gelesen.map(({ zeilen }) => standIn(zeilen)).find(Boolean) ?? "";
+  // Vor den Blättern: Ohne Stand gälte „Allg. Information“ als Blatt ohne Finanzämter, und der Fehler nennte das falsche
+  if (!stand) throw new Error("Datenstand der Liste nicht gefunden (Blatt „Allg. Information“)");
   const eintraege = gelesen
     .flatMap(finanzaemterDesBlatts)
     .filter(([, name, aenderung]) => name && aenderung !== "GELOESCHT")
     .map(([nummer, name]) => [nummer!, name!.replace(/\s+/g, " ").trim()] as const);
   const doppelt = eintraege.map(([nummer]) => nummer).find((nummer, i, alle) => alle.indexOf(nummer) !== i);
   if (doppelt) throw new Error(`Finanzamt ${doppelt} steht doppelt in der Liste`);
-  // Sonst meldete die Prüfung bei einem anderen Aufbau alle Finanzämter als entfallen, und auszug.ts schriebe eine leere Liste
+  // Etwa wenn alle Einträge gelöscht sind: Sonst meldete die Prüfung alle Finanzämter als entfallen, und auszug.ts schriebe eine leere Liste
   if (eintraege.length === 0) throw new Error("Keine Finanzämter in der Liste gefunden (Spalten Finanzamtsnummer, Finanzamtsname)");
-  if (!stand) throw new Error("Datenstand der Liste nicht gefunden (Blatt „Allg. Information“)");
   return { stand, finanzaemter: Object.fromEntries([...eintraege].sort(([a], [b]) => a.localeCompare(b))) };
 }
 
