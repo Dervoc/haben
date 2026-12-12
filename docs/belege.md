@@ -246,7 +246,7 @@ Gelöscht oder gebucht wird nichts von selbst: Du [löschst](#löschen) den Bele
 
 Die Kategorie bestimmt das Aufwandskonto.
 
-- **Kontonummer:** Hinter der Bezeichnung steht in Klammern die Nummer im Kontenrahmen der Firma, etwa „Telefon (6805)“ in SKR04 und „Telefon (4920)“ in SKR03; „6805“ oder „Telefon“ finden die Kategorie. Bei „Anlagegut“ steht keine, gebucht wird auf das Anlagekonto der Art.
+- **Kontonummer:** Hinter der Bezeichnung steht in Klammern die Nummer im Kontenrahmen der Firma, etwa „Telefon (6805)“ in SKR04 und „Telefon (4920)“ in SKR03; „6805“ oder „Telefon“ finden die Kategorie, ebenso ein Stichwort wie „Karton“ für Verpackungsmaterial. Bei „Anlagegut“ steht keine, gebucht wird auf das Anlagekonto der Art.
 - **Eigenes Konto:** Ein [eigenes Konto](buchhaltung.md#eigene-konten) steht direkt unter seiner Kategorie, etwa „Telefon: Mobilfunk (4926)“. Wählst du es, gilt seine Kategorie mit, und Haben bucht auf seine Nummer.
 - **Gruppe:** Jede Kategorie gehört zu einer Gruppe (Büro und IT, Räume und Ausstattung, Reisen, Fahrzeug, Werbung und Bewirtung, Beratung und Weiterbildung, Versicherungen und Beiträge, Personal, Waren und Fremdleistungen, Sonstiges, Anlagegut und Zoll). Sie ordnet nur die Liste.
 
@@ -271,6 +271,8 @@ Die Kategorie bestimmt das Aufwandskonto.
 | Buchführung und Steuerberatung | 4955 | 6830 |
 | Wareneinkauf (Handelsware) | 3200 | 5200 |
 | Fremdleistungen | 3100 | 5900 |
+| Verpackungsmaterial | 4710 | 6710 |
+| Ausgangsfrachten (Versand an Kunden) | 4730 | 6740 |
 | Kontoführung und Gebühren | 4970 | 6855 |
 | Versicherungen | 4360 | 6400 |
 | Beiträge | 4380 | 6420 |
@@ -291,6 +293,8 @@ Die Kategorie bestimmt das Aufwandskonto.
 | Kfz: sonstige Kosten (was nicht Laden, Tanken, Versicherung, Steuer, Reparatur oder Leasing ist) | 4580 | 6570 |
 | Anlagegut (wird abgeschrieben) | Anlagekonto je Art | Anlagekonto je Art |
 | Einfuhrumsatzsteuer (Bescheid des Zolls), kein Aufwand, siehe [Einfuhrumsatzsteuer](belege-ausland.md#einfuhrumsatzsteuer) | 1588 | 1433 |
+
+**Verpackungsmaterial** und **Ausgangsfrachten** gehören zu den Kosten der Warenabgabe. **Ausgangsfrachten** ist der Versand der Ware an deine Kunden, **Porto** die Post deiner Verwaltung. Eingangsfrachten für Handelsware buchst du beim **Wareneinkauf**.
 
 **Berufsgenossenschaft** und **Versorgungskassen** sind Personalaufwand: Beiträge und betriebliche Altersversorgung für deine Arbeitnehmer (§ 4c EStG). Deine eigene Altersvorsorge als Inhaber ist keine Betriebsausgabe (§ 12 Nr. 1 EStG), sondern privat; buche sie als Position mit der Kategorie **Privatentnahme** oder gar nicht. Die Beiträge zu einer freiwilligen Unternehmerversicherung bei der Berufsgenossenschaft für dich selbst gehören zu **Beiträge**.
 
