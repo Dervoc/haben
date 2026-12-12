@@ -399,6 +399,16 @@ Schreibt ein anderes Programm deine Rechnungen, etwa ein Kundenportal oder eine 
 
 Es gelten dieselben Prüfungen wie beim Festschreiben, bei Kleinunternehmern auch die Umsatzgrenze. Nach dem [Wechsel zur Regelbesteuerung](einrichtung.md#wechsel-zur-regelbesteuerung) bietet das Formular § 19 wie der Editor an, wenn die Leistung noch unter § 19 fällt ([Umsatzsteuer der Rechnung](rechnungen-umsatzsteuer.md#sonderfälle-was-du-prüfst-und-wo-es-gemeldet-wird)); bei Steuerkategorie E schlägt Haben ihn dann vor. Eine eingebettete E-Rechnung muss zu deinen Angaben passen.
 
+**Alle eindeutigen übernehmen** unter **Zu übernehmen** übernimmt nach einer Rückfrage mit Nummer, Kunde, Steuerbehandlung und Betrag alle Rechnungen, bei denen das Formular nichts zu entscheiden hätte, gebucht wie mit **Übernehmen**. Eindeutig ist eine Rechnung, wenn
+
+- im PDF eine E-Rechnung steckt, die kein Storno und keine Gutschrift ist und zu der Haben keinen Hinweis zeigt,
+- der Kunde feststeht, als nicht archivierter Kontakt, der zum Käufer auf der E-Rechnung passt,
+- die E-Rechnung oder die Angaben der REST-API ein Fälligkeitsdatum und ein Leistungsdatum oder einen Leistungszeitraum nennen,
+- es die Nummer in Haben noch nicht gibt; tragen mehrere Rechnungen dieselbe Nummer, übernimmt Haben nur die erste, die sonst eindeutig ist,
+- die Steuer nur eine Behandlung zulässt: regulär zu 19 % oder 7 % (Steuerkategorie S), als Kleinunternehmer § 19 UStG (Kategorie E).
+
+Die übrigen bleiben mit ihrem Grund stehen, auch eine Rechnung mit Rückfrage zur Umsatzgrenze; nach der Übernahme öffnen sie nacheinander im Formular. Ist keine eindeutig, nennt Haben nur die Gründe; übernimm sie dann mit **Alle übernehmen**. Ist etwas ausgewählt, gilt der Knopf nur für die Auswahl.
+
 | Geht nicht | was du tust |
 | --- | --- |
 | Fremdwährung, Anzahlungsrechnung (ohne E-Rechnung erkennt Haben sie nicht: übernimm nur Rechnungen über erbrachte Leistungen), Betrag 0 € oder Steuersätze außer 19 %, 7 % und 0 % | von Hand im Editor erfassen |
