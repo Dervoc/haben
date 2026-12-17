@@ -663,6 +663,16 @@ test("Anlage: Sonder-AfA als Abschnitt bündig über dem Anlagenformular, mit Li
 });
 
 test("Anlage übernehmen: der erste Tag in Haben ist ein Monatserster, der 31.12. fragt nach dem 01.01. (#2714)", async () => {
+  const sql = testClient(databaseUrlFuer(DURCHLAUF), { max: 1 });
+  try {
+    await sql.begin(async (tx) => {
+      await tx`select set_config('haben.actor', 'e2e-anlagen-kost', true)`;
+      await tx`insert into cost_centers (dimension, code, name, created_by)
+        values ('kost2', 'ANLAGE', 'Werkstatt', 'e2e-anlagen-kost')`;
+    });
+  } finally {
+    await sql.end();
+  }
   await go("/anlagen/neu");
   const form = page.getByRole("region", { name: "Angaben" });
   await form.getByLabel("Bezeichnung").fill("Drehbank Stichtag");
@@ -678,11 +688,32 @@ test("Anlage übernehmen: der erste Tag in Haben ist ein Monatserster, der 31.12
   await expect(tag).toBeFocused();
   await expect(tag).toHaveAccessibleDescription(/Der 31\.12\.2025 ist der letzte Tag des Jahres: Nimm den 01\.01\.2026/);
   await tag.fill("2026-01-01");
+  const zweiteKostenstelle = form.getByRole("combobox", { name: "Kostenstelle (KOST2)", exact: true });
+  await zweiteKostenstelle.click();
+  await page.getByRole("option", { name: "ANLAGE Werkstatt", exact: true }).click();
   await form.getByRole("button", { name: "Anlage übernehmen" }).click();
   await page.waitForURL(/\/anlagen\/[0-9a-f-]{36}$/);
+  await expect(zweiteKostenstelle).toHaveText("ANLAGE Werkstatt");
   const plan = page.getByRole("region", { name: "Abschreibungsplan", exact: true });
   await expect(plan.locator(".table-row", { hasText: /^2025/ })).toHaveCount(0);
   await expect(plan.locator(".table-row", { hasText: /^2026/ })).toContainText("240,00");
+
+  const archivieren = testClient(databaseUrlFuer(DURCHLAUF), { max: 1 });
+  try {
+    await archivieren.begin(async (tx) => {
+      await tx`select set_config('haben.actor', 'e2e-anlagen-kost', true)`;
+      await tx`update cost_centers set archived_at = now() where dimension = 'kost2' and code = 'ANLAGE'`;
+    });
+  } finally {
+    await archivieren.end();
+  }
+  await gehe(page, new URL(page.url()).pathname);
+  await zweiteKostenstelle.press("Space");
+  await expect(page.getByRole("option", { name: /ANLAGE Werkstatt/ })).toBeDisabled();
+  await zweiteKostenstelle.press("Home");
+  await zweiteKostenstelle.press("Enter");
+  await expect(zweiteKostenstelle).toHaveText("Ohne Kostenstelle");
+  await expect(zweiteKostenstelle).toBeFocused();
 });
 
 test("Anlage übernehmen: Elektroauto von 2018 mit Batterieabschlag, BMF-Beispiel 1 (#3132)", async () => {
@@ -701,7 +732,7 @@ test("Anlage übernehmen: Elektroauto von 2018 mit Batterieabschlag, BMF-Beispie
   // Vor 2019 gibt es für den Hybrid kein 0,5 %: kein Hinweis auf die Bedingung am Satz, aber die Batteriefelder
   await pickOption(antrieb, "Plug-in-Hybrid");
   await expect(form.getByLabel("Batteriekapazität (kWh)")).toBeVisible();
-  await expect(form.getByText(/^0,5 % nur bei/)).toHaveCount(0);
+  await expect(form.getByText(/^0,5\s%\snur bei/)).toHaveCount(0);
   await pickOption(antrieb, "Elektro");
   const satz = form.getByRole("combobox", { name: "Satz je Monat", exact: true });
   await expect(satz).toHaveText("1 % (Vorschlag)");
@@ -717,11 +748,15 @@ test("Anlage übernehmen: Elektroauto von 2018 mit Batterieabschlag, BMF-Beispie
     /^Je Monat 386,00\s€ Entnahme \(Listenpreis abzüglich 6\.350,00\s€ für die Batterie\), Umsatzsteuer 68,40\s€ auf 360,00\s€ \(1\s%\sdes vollen Listenpreises abzüglich 20\s%\)\.$/,
   );
   expect(await axeVerstoesse(page)).toEqual([]);
-  // Bei 0,5 % gibt es keinen Abschlag, das Feld verschwindet
+  // Bei 0,5 % gibt es keinen Abschlag, das Feld verschwindet, und der Hinweis am Satz sagt es (#3145)
   await pickOption(satz, "0,5 %");
   await expect(kapazitaet).toHaveCount(0);
+  await expect(satz).toHaveAccessibleDescription(
+    /^Für ein Elektroauto, angeschafft 2018, gilt 1\s%: 0,5\s% und 0,25\s% gibt es erst für Anschaffungen ab 2019, den Batterieabschlag nur mit 1\s%\.$/,
+  );
   await pickOption(satz, "1 % (Vorschlag)");
   await expect(kapazitaet).toHaveValue("25,4");
+  await expect(satz).toHaveAccessibleDescription("");
   await form.getByRole("button", { name: "Anlage übernehmen" }).click();
   await page.waitForURL(/\/anlagen\/[0-9a-f-]{36}$/);
   await page.reload();
@@ -730,6 +765,13 @@ test("Anlage übernehmen: Elektroauto von 2018 mit Batterieabschlag, BMF-Beispie
   await expect(angaben.getByLabel("Batteriekapazität (kWh)")).toHaveValue("25,4");
   await expect(angaben.getByLabel("Jahr der Erstzulassung")).toHaveValue("2018");
   await expect(angaben.getByText(/^Je Monat 386,00\s€ Entnahme/)).toBeVisible();
+  // Berichtigt auf 2019, bekommt das Elektroauto einen Bruchteil: Die Batteriefelder fallen weg, der Hinweis am Satz sagt es (#3145)
+  await angaben.getByLabel("Anschaffungsdatum").fill("2019-03-15");
+  await expect(angaben.getByLabel("Batteriekapazität (kWh)")).toHaveCount(0);
+  await expect(angaben.getByRole("combobox", { name: "Satz je Monat", exact: true })).toHaveAccessibleDescription(
+    /^Für ein Elektroauto bis 60\.000\s€ Listenpreis gilt 0,25\s%; 1\s% und den Batterieabschlag gibt es nur für Anschaffungen vor 2019\.$/,
+  );
+  expect(await axeVerstoesse(page)).toEqual([]);
   // Die Anlage gehört nur diesem Test; ihre Privatnutzung zählte sonst in Voranmeldung und EÜR späterer Tests
   await page.locator(".page-head").getByRole("button", { name: "Löschen", exact: true }).click();
   await bestaetigen(page, "Anlage löschen");
